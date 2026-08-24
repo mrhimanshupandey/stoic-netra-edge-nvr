@@ -342,16 +342,17 @@ CMD ["sleep", "infinity"]
 
 # Frigate web build
 # This should be architecture agnostic, so speed up the build on multiarch by not using QEMU.
-FROM --platform=$BUILDPLATFORM node:20 AS web-build
+FROM --platform=$BUILDPLATFORM node:22 AS web-build
 
 WORKDIR /work
 COPY web/package.json web/package-lock.json ./
 RUN npm install
 
 COPY web/ ./
+# Our build emits dist/BASE_PATH/ (vite --base). Flatten to dist/ root.
+# (Upstream also moved monacoeditorwork assets here; we don't ship monaco.)
 RUN npm run build \
-    && mv dist/BASE_PATH/monacoeditorwork/* dist/assets/ \
-    && rm -rf dist/BASE_PATH
+    && if [ -d dist/BASE_PATH ]; then cp -r dist/BASE_PATH/. dist/ && rm -rf dist/BASE_PATH; fi
 
 # Collect final files in a single layer
 FROM scratch AS rootfs
