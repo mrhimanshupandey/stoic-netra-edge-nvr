@@ -60,10 +60,13 @@ ARG DEBIAN_FRONTEND
 RUN --mount=type=bind,source=docker/main/build_intel_media_driver.sh,target=/deps/build_intel_media_driver.sh \
     /deps/build_intel_media_driver.sh
 
+# LOCAL DEVIATION (Phase 1, see UPSTREAM.md): upstream uses a remote ADD from
+# the GitHub release CDN, which is unreachable from this Mac's Docker VM
+# (NAT64-only resolution). We vendor the binary in _local_assets/ instead.
 FROM scratch AS go2rtc
 ARG TARGETARCH
 WORKDIR /rootfs/usr/local/go2rtc/bin
-ADD --link --chmod=755 "https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_linux_${TARGETARCH}" go2rtc
+COPY --chmod=755 docker/main/_local_assets/go2rtc_linux_${TARGETARCH} go2rtc
 
 FROM wget AS tempio
 ARG TARGETARCH

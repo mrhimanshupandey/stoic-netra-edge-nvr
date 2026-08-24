@@ -1,0 +1,45 @@
+# Phase 1 local bring-up stack: mediamtx (RTSP test server) + mosquitto + frigate.
+#
+# NOTE on ports: this Mac's ControlCenter (AirPlay Receiver) holds host :5000,
+# so Frigate's unauthenticated internal listener is published on 127.0.0.1:15000.
+# Everything that the docs call "localhost:5000" is localhost:15000 locally.
+# The authenticated external listener stays on 8971 and go2rtc debug on 1984.
+
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    ports:
+      - "127.0.0.1:8554:8554"
+    volumes:
+      - ./config/mediamtx.yml:/mediamtx.yml:ro
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    command: mosquitto -c /mosquitto-no-auth.conf
+
+  frigate:
+    image: stoic-netra-edge:dev
+    extra_hosts:
+        # This Mac resolves *.githubusercontent.com to NAT64-only IPv6
+        # (64:ff9b::/96), which the Docker VM cannot route, so build-time
+        # downloads of go2rtc/tempio/models time out. Pin the IPv4s.
+        - "github.com:20.207.73.82"
+        - "raw.githubusercontent.com:185.199.109.133"
+        - "release-assets.githubusercontent.com:185.199.109.133"
+        - "objects.githubusercontent.com:185.199.109.133"
+    shm_size: 256mb
+    depends_on:
+      - mediamtx
+      - mqtt
+    ports:
+      # internal (unauthenticated) nginx listener — host :5000 taken by AirPlay
+      - "127.0.0.1:15000:5000"
+      # external (auth-walled) listener
+      - "127.0.0.1:8971:8971"
+      # go2rtc debug API / web UI
+      - "127.0.0.1:1984:1984"
+    volumes:
+      - ./config:/config
+      - ./debug/media:/media/frigate
+    environment:
+      CONFIG_FILE: /config/config.yml

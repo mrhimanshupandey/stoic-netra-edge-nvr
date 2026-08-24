@@ -1,0 +1,156 @@
+# Phase 1 synthetic-camera config for local bring-up.
+# Four lavfi-generated clips looped into mediamtx on the host, pulled here
+# over RTSP through the full detect -> record -> go2rtc pipeline.
+mqtt:
+  enabled: true
+  host: mqtt
+
+detectors:
+  cpu0:
+    type: cpu
+
+go2rtc:
+  streams:
+    cam_front:
+      - rtsp://mediamtx:8554/cam_front
+    cam_drive:
+      - rtsp://mediamtx:8554/cam_drive
+    cam_back:
+      - rtsp://mediamtx:8554/cam_back
+    cam_gate:
+      - rtsp://mediamtx:8554/cam_gate
+
+cameras:
+  cam_front:
+    enabled: true
+    ffmpeg:
+      input_args: >-
+        -fflags +genpts
+        -rtsp_transport tcp
+        -analyzeduration 5000000
+        -probesize 5000000
+      inputs:
+        - path: rtsp://mediamtx:8554/cam_front
+          roles:
+            - detect
+            - record
+    detect:
+      width: 1280
+      height: 720
+      fps: 5
+      enabled: true
+    record:
+      enabled: true
+      alerts:
+        retain: {}
+      detections:
+        retain: {}
+      continuous:
+        days: 2
+      motion:
+        days: 0
+    snapshots:
+      enabled: true
+    live:
+      streams:
+        cam_front: cam_front
+  cam_drive:
+    enabled: true
+    ffmpeg:
+      input_args: >-
+        -fflags +genpts
+        -rtsp_transport tcp
+        -analyzeduration 5000000
+        -probesize 5000000
+      inputs:
+        - path: rtsp://mediamtx:8554/cam_drive
+          roles:
+            - detect
+            - record
+    detect:
+      width: 1280
+      height: 720
+      fps: 5
+      enabled: true
+    record:
+      enabled: true
+      alerts:
+        retain: {}
+      detections:
+        retain: {}
+      continuous:
+        days: 2
+      motion:
+        days: 0
+    snapshots:
+      enabled: true
+    live:
+      streams:
+        cam_drive: cam_drive
+  cam_back:
+    enabled: true
+    ffmpeg:
+      input_args: >-
+        -fflags +genpts
+        -rtsp_transport tcp
+        -analyzeduration 5000000
+        -probesize 5000000
+      inputs:
+        - path: rtsp://mediamtx:8554/cam_back
+          roles:
+            - detect
+            - record
+    detect:
+      width: 1280
+      height: 720
+      fps: 5
+      enabled: true
+    record:
+      enabled: true
+      alerts:
+        retain: {}
+      detections:
+        retain: {}
+      continuous:
+        days: 2
+      motion:
+        days: 0
+    snapshots:
+      enabled: true
+    live:
+      streams:
+        cam_back: cam_back
+  cam_gate:
+    enabled: true
+    ffmpeg:
+      input_args: >-
+        -fflags +genpts
+        -rtsp_transport tcp
+        -analyzeduration 5000000
+        -probesize 5000000
+      inputs:
+        - path: rtsp://mediamtx:8554/cam_gate
+          roles:
+            - detect
+            - record
+    detect:
+      width: 1280
+      height: 720
+      fps: 5
+      enabled: true
+    record:
+      enabled: true
+      alerts:
+        retain: {}
+      detections:
+        retain: {}
+      continuous:
+        days: 2
+      motion:
+        days: 0
+    snapshots:
+      enabled: true
+    live:
+      streams:
+        cam_gate: cam_gate
+version: 0.18-0

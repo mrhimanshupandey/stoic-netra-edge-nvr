@@ -1,0 +1,9 @@
+# Phase 1 RTSP test server (bluenviron/mediamtx).
+# Publish-only paths; Frigate + host ffmpeg push/pull rtsp://...:8554/<cam>.
+logLevel: info
+
+paths:
+  cam_front: {}
+  cam_drive: {}
+  cam_back: {}
+  cam_gate: {}

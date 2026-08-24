@@ -9,6 +9,7 @@ debug
 !.vscode/launch.json
 config/*
 !config/*.example
+!config/*.yml
 models
 *.mp4
 *.db
@@ -33,3 +34,5 @@ config/.jwt_secret
 config/*.db
 web/node_modules/
 web/dist/
+# Phase-1 build assets vendored locally (see UPSTREAM.md deviation note)
+docker/main/_local_assets/
