@@ -42,7 +42,7 @@ export default function EventsFeed({ onOpen }: { onOpen: (id: string) => void })
           <ul className="divide-y divide-black/5">
             {items.map((ev) => (
               <li key={ev.id}>
-                <button onClick={() => onOpen(ev.id)} className="flex w-full items-center gap-3 px-1 py-2.5 text-left hover:bg-black/[0.03]">
+                <button onClick={() => onOpen(ev.id)} className="flex w-full items-center gap-3 px-1 py-2.5 text-left hover:bg-[var(--hover)]">
                   <img src={`api/events/${ev.id}/thumbnail.jpg`} alt="" loading="lazy"
                     onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden' }}
                     className="h-12 w-20 rounded-md object-cover" />

@@ -75,7 +75,7 @@ export default function EventDetail({ id, onClose }: { id: string; onClose: () =
             {ev.zones?.map((z) => <span key={z} className="glass-chip px-2 py-0.5 text-[11px]">zone · {z}</span>)}
             {!subEditing && (
               <button onClick={() => { setSubDraft(ev.sub_label ?? ''); setSubEditing(true) }}
-                className="glass-chip px-2 py-0.5 text-[11px] hover:bg-black/[0.06]">
+                className="glass-chip px-2 py-0.5 text-[11px] hover:bg-[var(--active)]">
                 {ev.sub_label ? `sub · ${ev.sub_label} ✎` : '+ sub-label'}
               </button>
             )}
@@ -107,7 +107,7 @@ export default function EventDetail({ id, onClose }: { id: string; onClose: () =
 
 function Fact({ k, v }: { k: string; v: string }) {
   return (
-    <div className="rounded-[var(--r-control)] bg-black/[0.035] px-2.5 py-1.5">
+    <div className="rounded-[var(--r-control)] bg-[var(--panel-tint)] px-2.5 py-1.5">
       <div className="ink-faint text-[10px] uppercase tracking-wide">{k}</div>
       <div className="text-[12.5px] font-medium">{v}</div>
     </div>

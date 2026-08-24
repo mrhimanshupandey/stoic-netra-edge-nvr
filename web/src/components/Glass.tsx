@@ -8,7 +8,7 @@ export function Panel({ children, className = '' }: { children: ReactNode; class
 export function Chip({ children, active, onClick }: { children: ReactNode; active?: boolean; onClick?: () => void }) {
   return (
     <button onClick={onClick}
-      className={`glass-chip px-2.5 py-1 text-[11px] font-medium ${active ? 'bg-black/[0.08] text-[var(--accent-ink)]' : ''}`}>
+      className={`glass-chip px-2.5 py-1 text-[11px] font-medium ${active ? 'bg-[var(--active)] text-[var(--accent-ink)]' : ''}`}>
       {children}
     </button>
   )

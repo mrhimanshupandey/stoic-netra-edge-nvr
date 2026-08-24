@@ -31,7 +31,7 @@ const ALL = NAV.flatMap((g) => g.items)
 function NavItem({ t, active, onClick }: { t: { label: string; icon: string }; active: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick}
-      className={`flex w-full items-center gap-2 rounded-[var(--r-control)] px-3 py-1.5 text-left text-[13px] transition-colors ${active ? 'bg-black/[0.07] font-semibold text-[var(--ink)] shadow-sm' : 'ink-muted hover:bg-black/[0.03]'}`}>
+      className={`flex w-full items-center gap-2 rounded-[var(--r-control)] px-3 py-1.5 text-left text-[13px] transition-colors ${active ? 'bg-[var(--active)] font-semibold text-[var(--ink)] shadow-sm' : 'ink-muted hover:bg-[var(--hover)]'}`}>
       <span className="w-4 text-center opacity-70">{t.icon}</span>
       {t.label}
     </button>
@@ -97,7 +97,7 @@ export function AppShell({ tab, setTab, onSearch, children }: {
       <nav className="glass fixed inset-x-2 bottom-2 z-30 flex justify-around rounded-full px-1 py-1 sm:hidden">
         {ALL.slice(0, 5).map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            className={`rounded-full px-3 py-1.5 text-[11px] ${tab === t.id ? 'bg-black/[0.08] font-semibold' : 'ink-muted'}`}>
+            className={`rounded-full px-3 py-1.5 text-[11px] ${tab === t.id ? 'bg-[var(--active)] font-semibold' : 'ink-muted'}`}>
             <span className="mr-0.5">{t.icon}</span>{t.label}
           </button>
         ))}

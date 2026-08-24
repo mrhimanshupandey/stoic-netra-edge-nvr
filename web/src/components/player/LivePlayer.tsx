@@ -26,16 +26,54 @@ export function StillImage({ cam }: { cam: string }) {
   return <img src={`${base()}api/${cam}/latest.jpg?t=${t}`} alt={`${cam} live`} className="h-full w-full object-cover" />
 }
 
-/** MSE player fed by go2rtc's /live/mse/api/ws WebSocket. */
+/** MSE player fed by go2rtc's /live/mse/api/ws WebSocket. Pauses when tab/tile hidden. */
 export function MsePlayer({ stream }: { stream: string }) {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
   const [error, setError] = useState(false)
   const [remount, setRemount] = useState(0)
+  // visibility gating: offscreen/tab-hidden tiles stop decoding to save CPU
+  const [visible, setVisible] = useState(true)
 
   useEffect(() => {
     setRemount(0)
     setError(false)
   }, [stream])
+
+  // tab visibility
+  useEffect(() => {
+    const h = () => setVisible(!document.hidden)
+    document.addEventListener('visibilitychange', h)
+    return () => document.removeEventListener('visibilitychange', h)
+  }, [])
+
+  // tile visibility (IntersectionObserver on the wrapper)
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      (entries) => setVisible(entries[0]?.isIntersecting ?? true),
+      { threshold: 0.05 },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+
+  // when invisible: just pause (ws keeps buffering cheaply); resume on show
+  useEffect(() => {
+    const v = videoRef.current
+    if (!visible) {
+      v?.pause()
+    } else {
+      // coming back: clear any latched error and re-mount if the player died while hidden
+      setError(false)
+      if (!v || v.readyState === 0) setRemount((n) => n + 1)
+      else if (v.buffered.length) {
+        try { v.currentTime = v.buffered.end(v.buffered.length - 1) - 0.5 } catch { /* noop */ }
+        void v.play().catch(() => {})
+      }
+    }
+  }, [visible])
 
   useEffect(() => {
     const video = videoRef.current
@@ -48,6 +86,11 @@ export function MsePlayer({ stream }: { stream: string }) {
 
     // Watchdog: if playback never starts or freezes, force a full remount.
     const checkStall = () => {
+      // while tab is hidden, timers are throttled and video legitimately freezes — don't misread as stall
+      if (document.hidden) {
+        stallTimer = window.setTimeout(checkStall, 5000)
+        return
+      }
       if (video.currentTime > lastTime + 0.01) {
         lastTime = video.currentTime
       } else if (video.readyState >= 2 && video.buffered.length) {
@@ -140,8 +183,10 @@ export function MsePlayer({ stream }: { stream: string }) {
 
   if (error) return <StillImage cam={stream} />
   return (
-    <video key={`${stream}-${remount}`} ref={videoRef} muted autoPlay playsInline className="h-full w-full object-cover"
-      onError={() => setError(true)} />
+    <div ref={wrapRef} className="h-full w-full">
+      <video key={`${stream}-${remount}`} ref={videoRef} muted autoPlay playsInline className="h-full w-full object-cover"
+        onError={() => setError(true)} />
+    </div>
   )
 }
 

@@ -132,7 +132,7 @@ export default function Recordings() {
                     onClick={() => { setSelHour(h === selHour ? null : h) }}
                     title={`${String(h).padStart(2, '0')}:00 · ${bucket?.segs.length ?? 0} clips`}
                     className={`group relative h-8 flex-1 rounded-sm transition-colors ${
-                      has ? 'hover:ring-2 hover:ring-[var(--accent)]' : 'cursor-default bg-black/[0.04]'
+                      has ? 'hover:ring-2 hover:ring-[var(--accent)]' : 'cursor-default bg-[var(--hover)]'
                     } ${selHour === h ? 'ring-2 ring-[var(--accent)]' : ''}`}
                     style={has ? { backgroundColor: `rgba(10,125,255,${0.15 + heat * 0.75})` } : undefined}
                   >

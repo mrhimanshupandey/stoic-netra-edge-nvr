@@ -109,7 +109,7 @@ export function CommandPalette({ commands, open, onOpenChange }: Props) {
                   role="option" aria-selected={i === sel}
                   onMouseEnter={() => setSel(i)}
                   onClick={() => { onOpenChange(false); c.run() }}
-                  className={`flex w-full items-center gap-2 rounded-[var(--r-control)] px-3 py-1.5 text-left text-[13px] ${i === sel ? 'bg-black/[0.07] font-medium' : ''}`}
+                  className={`flex w-full items-center gap-2 rounded-[var(--r-control)] px-3 py-1.5 text-left text-[13px] ${i === sel ? 'bg-[var(--active)] font-medium' : ''}`}
                 >
                   <span className="flex-1 truncate">{c.label}</span>
                   {c.hint && <span className="text-[11px] ink-faint">{c.hint}</span>}
