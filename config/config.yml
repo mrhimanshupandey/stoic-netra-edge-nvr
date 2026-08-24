@@ -13,39 +13,43 @@ detectors:
 go2rtc:
   streams:
     outside_right:
-      - rtsp://192.168.1.209:554/ch01.264
+      - ffmpeg:rtsp://192.168.1.209:554/ch01.264#tcp
     outside_left:
-      - rtsp://192.168.1.202:554/ch01.264
+      - ffmpeg:rtsp://192.168.1.202:554/ch01.264#tcp
     inside_front:
       - rtsp://192.168.1.30/live/0/MAIN
     inside_back:
       - rtsp://192.168.1.200/live/0/MAIN
-    # H.264 transcodes for browser playback (HEVC won't play in browsers)
+    # H.264 transcodes for browser playback (HEVC won't play in browsers).
+    # IMPORTANT: transcodes pull from go2rtc's own restream (the stream name),
+    # NOT from the camera directly — these cameras reject extra concurrent
+    # RTSP sessions (SETUP 404) when Frigate's capture already holds one.
     outside_right_h264:
-      - ffmpeg:rtsp://192.168.1.209:554/ch01.264#video=h264#transcode=scale=1280:-2,fps=10#hardware
-      - ffmpeg:rtsp://192.168.1.209:554/ch01.264#video=h264#transcode=scale=1280:-2,fps=10
+      - rtsp://127.0.0.1:8554/outside_right#video=h264#transcode=scale=1280:-2,fps=10
     outside_left_h264:
-      - ffmpeg:rtsp://192.168.1.202:554/ch01.264#video=h264#transcode=scale=1280:-2,fps=10#hardware
-      - ffmpeg:rtsp://192.168.1.202:554/ch01.264#video=h264#transcode=scale=1280:-2,fps=10
+      - rtsp://127.0.0.1:8554/outside_left#video=h264#transcode=scale=1280:-2,fps=10
     inside_front_h264:
-      - ffmpeg:rtsp://192.168.1.30/live/0/MAIN#video=h264#transcode=scale=1280:-2,fps=10#hardware
-      - ffmpeg:rtsp://192.168.1.30/live/0/MAIN#video=h264#transcode=scale=1280:-2,fps=10
+      - rtsp://127.0.0.1:8554/inside_front#video=h264#transcode=scale=1280:-2,fps=10
     inside_back_h264:
-      - ffmpeg:rtsp://192.168.1.200/live/0/MAIN#video=h264#transcode=scale=1280:-2,fps=10#hardware
-      - ffmpeg:rtsp://192.168.1.200/live/0/MAIN#video=h264#transcode=scale=1280:-2,fps=10
+      - rtsp://127.0.0.1:8554/inside_back#video=h264#transcode=scale=1280:-2,fps=10
 
 cameras:
   outside_right:
     enabled: true
     ffmpeg:
       # SW decode: this cam's HEVC crashes some hw decoders (lesson from the box)
+      # Box-proven args: -an on detect (PCMU audio crashes rawvideo pipe),
+      # aac preset for record playback in browsers.
+      output_args:
+        detect: -f rawvideo -pix_fmt yuv420p -an
+        record: preset-record-generic-audio-aac
       input_args: >-
         -fflags +genpts
         -rtsp_transport tcp
         -analyzeduration 5000000
         -probesize 5000000
       inputs:
-        - path: rtsp://192.168.1.209:554/ch01.264
+        - path: rtsp://127.0.0.1:8554/outside_right
           roles:
             - detect
             - record
@@ -73,13 +77,18 @@ cameras:
   outside_left:
     enabled: true
     ffmpeg:
+      # Box-proven args: -an on detect (PCMU audio crashes rawvideo pipe),
+      # aac preset for record playback in browsers.
+      output_args:
+        detect: -f rawvideo -pix_fmt yuv420p -an
+        record: preset-record-generic-audio-aac
       input_args: >-
         -fflags +genpts
         -rtsp_transport tcp
         -analyzeduration 5000000
         -probesize 5000000
       inputs:
-        - path: rtsp://192.168.1.202:554/ch01.264
+        - path: rtsp://127.0.0.1:8554/outside_left
           roles:
             - detect
             - record
@@ -107,13 +116,18 @@ cameras:
   inside_front:
     enabled: true
     ffmpeg:
+      # Box-proven args: -an on detect (PCMU audio crashes rawvideo pipe),
+      # aac preset for record playback in browsers.
+      output_args:
+        detect: -f rawvideo -pix_fmt yuv420p -an
+        record: preset-record-generic-audio-aac
       input_args: >-
         -fflags +genpts
         -rtsp_transport tcp
         -analyzeduration 5000000
         -probesize 5000000
       inputs:
-        - path: rtsp://192.168.1.30/live/0/MAIN
+        - path: rtsp://127.0.0.1:8554/inside_front
           roles:
             - detect
             - record
@@ -141,13 +155,18 @@ cameras:
   inside_back:
     enabled: true
     ffmpeg:
+      # Box-proven args: -an on detect (PCMU audio crashes rawvideo pipe),
+      # aac preset for record playback in browsers.
+      output_args:
+        detect: -f rawvideo -pix_fmt yuv420p -an
+        record: preset-record-generic-audio-aac
       input_args: >-
         -fflags +genpts
         -rtsp_transport tcp
         -analyzeduration 5000000
         -probesize 5000000
       inputs:
-        - path: rtsp://192.168.1.200/live/0/MAIN
+        - path: rtsp://127.0.0.1:8554/inside_back
           roles:
             - detect
             - record
