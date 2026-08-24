@@ -39,9 +39,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return
         }
         const p = await frigate.profile()
-        setUser(p.user)
+        // Internal listener (port 5000/15000) reports username "anonymous" with
+        // admin role by design — nginx trusts the LAN there. External :8971
+        // returns the real JWT identity. Either way a 200 means "can see the
+        // system", which is what our auth gate cares about.
+        setUser(p.username ?? p.user)
         setRole(p.role)
-        setAuthed(Boolean(p.user))
+        setAuthed(true)
       } catch {
         setAuthed(false)
       } finally {

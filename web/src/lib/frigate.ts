@@ -49,7 +49,7 @@ export const frigate = {
   login: (user: string, password: string) =>
     api.post<{ token?: string }>('api/login', { user, password }),
   logout: () => api.get('api/logout'),
-  profile: () => api.get<{ user?: string; role?: string }>('api/profile'),
+  profile: () => api.get<{ username?: string; user?: string; role?: string }>('api/profile'),
   firstTimeLogin: () => api.get<{ admin_first_time_login: boolean }>('api/auth/first_time_login'),
 
   // ---- system ----
