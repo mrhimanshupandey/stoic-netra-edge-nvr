@@ -1,6 +1,7 @@
-# Phase 1 synthetic-camera config for local bring-up.
-# Four lavfi-generated clips looped into mediamtx on the host, pulled here
-# over RTSP through the full detect -> record -> go2rtc pipeline.
+# Phase 1 (rev 2): REAL cameras from the home LAN (Netra pilot cams).
+# All four are HEVC: detection/record decode directly; go2rtc restreams
+# H.264 transcodes for browser live viewing (Phase 2 players).
+# Docker reaches LAN cams via host gateway (Mac host is on 192.168.1.0/24).
 mqtt:
   enabled: true
   host: mqtt
@@ -11,26 +12,40 @@ detectors:
 
 go2rtc:
   streams:
-    cam_front:
-      - rtsp://mediamtx:8554/cam_front
-    cam_drive:
-      - rtsp://mediamtx:8554/cam_drive
-    cam_back:
-      - rtsp://mediamtx:8554/cam_back
-    cam_gate:
-      - rtsp://mediamtx:8554/cam_gate
+    outside_right:
+      - rtsp://192.168.1.209:554/ch01.264
+    outside_left:
+      - rtsp://192.168.1.202:554/ch01.264
+    inside_front:
+      - rtsp://192.168.1.30/live/0/MAIN
+    inside_back:
+      - rtsp://192.168.1.200/live/0/MAIN
+    # H.264 transcodes for browser playback (HEVC won't play in browsers)
+    outside_right_h264:
+      - ffmpeg:rtsp://192.168.1.209:554/ch01.264#video=h264#transcode=scale=1280:-2,fps=10#hardware
+      - ffmpeg:rtsp://192.168.1.209:554/ch01.264#video=h264#transcode=scale=1280:-2,fps=10
+    outside_left_h264:
+      - ffmpeg:rtsp://192.168.1.202:554/ch01.264#video=h264#transcode=scale=1280:-2,fps=10#hardware
+      - ffmpeg:rtsp://192.168.1.202:554/ch01.264#video=h264#transcode=scale=1280:-2,fps=10
+    inside_front_h264:
+      - ffmpeg:rtsp://192.168.1.30/live/0/MAIN#video=h264#transcode=scale=1280:-2,fps=10#hardware
+      - ffmpeg:rtsp://192.168.1.30/live/0/MAIN#video=h264#transcode=scale=1280:-2,fps=10
+    inside_back_h264:
+      - ffmpeg:rtsp://192.168.1.200/live/0/MAIN#video=h264#transcode=scale=1280:-2,fps=10#hardware
+      - ffmpeg:rtsp://192.168.1.200/live/0/MAIN#video=h264#transcode=scale=1280:-2,fps=10
 
 cameras:
-  cam_front:
+  outside_right:
     enabled: true
     ffmpeg:
+      # SW decode: this cam's HEVC crashes some hw decoders (lesson from the box)
       input_args: >-
         -fflags +genpts
         -rtsp_transport tcp
         -analyzeduration 5000000
         -probesize 5000000
       inputs:
-        - path: rtsp://mediamtx:8554/cam_front
+        - path: rtsp://192.168.1.209:554/ch01.264
           roles:
             - detect
             - record
@@ -53,8 +68,9 @@ cameras:
       enabled: true
     live:
       streams:
-        cam_front: cam_front
-  cam_drive:
+        outside_right_h264: outside_right_h264
+
+  outside_left:
     enabled: true
     ffmpeg:
       input_args: >-
@@ -63,7 +79,7 @@ cameras:
         -analyzeduration 5000000
         -probesize 5000000
       inputs:
-        - path: rtsp://mediamtx:8554/cam_drive
+        - path: rtsp://192.168.1.202:554/ch01.264
           roles:
             - detect
             - record
@@ -86,8 +102,9 @@ cameras:
       enabled: true
     live:
       streams:
-        cam_drive: cam_drive
-  cam_back:
+        outside_left_h264: outside_left_h264
+
+  inside_front:
     enabled: true
     ffmpeg:
       input_args: >-
@@ -96,7 +113,7 @@ cameras:
         -analyzeduration 5000000
         -probesize 5000000
       inputs:
-        - path: rtsp://mediamtx:8554/cam_back
+        - path: rtsp://192.168.1.30/live/0/MAIN
           roles:
             - detect
             - record
@@ -119,8 +136,9 @@ cameras:
       enabled: true
     live:
       streams:
-        cam_back: cam_back
-  cam_gate:
+        inside_front_h264: inside_front_h264
+
+  inside_back:
     enabled: true
     ffmpeg:
       input_args: >-
@@ -129,7 +147,7 @@ cameras:
         -analyzeduration 5000000
         -probesize 5000000
       inputs:
-        - path: rtsp://mediamtx:8554/cam_gate
+        - path: rtsp://192.168.1.200/live/0/MAIN
           roles:
             - detect
             - record
@@ -152,5 +170,5 @@ cameras:
       enabled: true
     live:
       streams:
-        cam_gate: cam_gate
+        inside_back_h264: inside_back_h264
 version: 0.18-0

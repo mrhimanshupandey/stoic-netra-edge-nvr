@@ -1,38 +1,6 @@
+# Phase 1 (rev 2): REAL cameras — no mediamtx, no publishers.
+# Frigate pulls the 4 home-LAN cams directly (HEVC over RTSP).
 services:
-  # Publishes 4 synthetic RTSP streams into mediamtx from INSIDE the compose
-  # network (host-side publishers were unstable: NAT/port-mapping flakiness).
-  publisher:
-    image: linuxserver/ffmpeg:latest
-    depends_on: [mediamtx]
-    restart: unless-stopped
-    entrypoint: []
-    command:
-      - /bin/sh
-      - -c
-      - |
-        pub() {
-          while true; do
-            ffmpeg -hide_banner -loglevel error \
-              -f lavfi -i "$$1=size=1280x720:rate=10" \
-              -c:v libx264 -preset veryfast -g 25 -pix_fmt yuv420p -an \
-              -f rtsp "rtsp://mediamtx:8554/cam_$$2" 2>&1 | grep -v "Broken pipe" || true
-            echo "[publisher] cam_$$2 died - restarting" >&2
-            sleep 2
-          done
-        }
-        pub testsrc2 front &
-        pub smptebars drive &
-        pub testsrc back &
-        pub gradients gate &
-        wait
-
-  mediamtx:
-    image: bluenviron/mediamtx:latest
-    ports:
-      - "127.0.0.1:8554:8554"
-    volumes:
-      - ./config/mediamtx.yml:/mediamtx.yml:ro
-
   mqtt:
     image: eclipse-mosquitto:2
     command: mosquitto -c /mosquitto-no-auth.conf
@@ -41,7 +9,6 @@ services:
     image: stoic-netra-edge:dev
     shm_size: 256mb
     depends_on:
-      - mediamtx
       - mqtt
     ports:
       # internal (unauthenticated) nginx listener - host :5000 taken by AirPlay
