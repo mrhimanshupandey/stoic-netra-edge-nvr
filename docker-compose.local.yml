@@ -1,11 +1,31 @@
-# Phase 1 local bring-up stack: mediamtx (RTSP test server) + mosquitto + frigate.
-#
-# NOTE on ports: this Mac's ControlCenter (AirPlay Receiver) holds host :5000,
-# so Frigate's unauthenticated internal listener is published on 127.0.0.1:15000.
-# Everything that the docs call "localhost:5000" is localhost:15000 locally.
-# The authenticated external listener stays on 8971 and go2rtc debug on 1984.
-
 services:
+  # Publishes 4 synthetic RTSP streams into mediamtx from INSIDE the compose
+  # network (host-side publishers were unstable: NAT/port-mapping flakiness).
+  publisher:
+    image: linuxserver/ffmpeg:latest
+    depends_on: [mediamtx]
+    restart: unless-stopped
+    entrypoint: []
+    command:
+      - /bin/sh
+      - -c
+      - |
+        pub() {
+          while true; do
+            ffmpeg -hide_banner -loglevel error \
+              -f lavfi -i "$$1=size=1280x720:rate=10" \
+              -c:v libx264 -preset veryfast -g 25 -pix_fmt yuv420p -an \
+              -f rtsp "rtsp://mediamtx:8554/cam_$$2" 2>&1 | grep -v "Broken pipe" || true
+            echo "[publisher] cam_$$2 died - restarting" >&2
+            sleep 2
+          done
+        }
+        pub testsrc2 front &
+        pub smptebars drive &
+        pub testsrc back &
+        pub gradients gate &
+        wait
+
   mediamtx:
     image: bluenviron/mediamtx:latest
     ports:
@@ -19,20 +39,12 @@ services:
 
   frigate:
     image: stoic-netra-edge:dev
-    extra_hosts:
-        # This Mac resolves *.githubusercontent.com to NAT64-only IPv6
-        # (64:ff9b::/96), which the Docker VM cannot route, so build-time
-        # downloads of go2rtc/tempio/models time out. Pin the IPv4s.
-        - "github.com:20.207.73.82"
-        - "raw.githubusercontent.com:185.199.109.133"
-        - "release-assets.githubusercontent.com:185.199.109.133"
-        - "objects.githubusercontent.com:185.199.109.133"
     shm_size: 256mb
     depends_on:
       - mediamtx
       - mqtt
     ports:
-      # internal (unauthenticated) nginx listener — host :5000 taken by AirPlay
+      # internal (unauthenticated) nginx listener - host :5000 taken by AirPlay
       - "127.0.0.1:15000:5000"
       # external (auth-walled) listener
       - "127.0.0.1:8971:8971"
