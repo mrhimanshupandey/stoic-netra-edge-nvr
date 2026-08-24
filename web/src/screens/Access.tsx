@@ -63,7 +63,7 @@ export default function Access() {
           <p className="mb-2 text-[13px] font-semibold">Add viewer</p>
           <div className="flex flex-wrap gap-2">
             <Field placeholder="username" value={newUser} onChange={(e) => setNewUser(e.target.value)} />
-            <Field type="password" placeholder="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+            <Field type="password" placeholder="password (min 12 chars)" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
             <Button onClick={addUser} disabled={!newUser || !newPass}>Create</Button>
           </div>
           {msg && <p className={`mt-2 text-[12px] ${msg.ok ? 'text-[var(--success)]' : 'text-[var(--danger)]'}`}>{msg.text}</p>}

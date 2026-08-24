@@ -92,8 +92,8 @@ export const frigate = {
 
   // ---- users ----
   users: () => api.get<{ username: string; role: string }[]>('api/users').catch(() => []),
-  createUser: (user_name: string, password: string, role: string) =>
-    api.post('api/users', { user_name, password, role }),
+  createUser: (username: string, password: string, role: string) =>
+    api.post('api/users', { username, password, role }),
   deleteUser: (username: string) => api.del(`api/users/${username}`),
 
   // ---- notifications ----
