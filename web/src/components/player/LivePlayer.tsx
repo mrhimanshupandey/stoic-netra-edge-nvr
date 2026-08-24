@@ -1,6 +1,7 @@
 /** Live player: MSE via go2rtc WS, snapshot fallback. Glass chrome. */
 import { useEffect, useRef, useState } from 'react'
 import { StatusBadge } from '../Glass'
+import { useCamHealth } from '../../hooks/useCamHealth'
 
 const base = (): string => (window as unknown as { baseUrl?: string }).baseUrl ?? '/'
 
@@ -146,7 +147,7 @@ export function MsePlayer({ stream }: { stream: string }) {
 
 export type LiveMode = 'mse' | 'snapshot'
 
-/** Mode chooser + status badge wrapper. */
+/** Mode chooser + status badge wrapper. Camera-health aware. */
 export function LivePlayer({ cameraName, config }: {
   cameraName: string
   config?: Record<string, unknown> | null
@@ -154,6 +155,8 @@ export function LivePlayer({ cameraName, config }: {
   const stream = liveStreamFor(cameraName, config)
   const [status, setStatus] = useState<'loading' | 'live' | 'error'>('loading')
   const wrapRef = useRef<HTMLDivElement>(null)
+  const health = useCamHealth(cameraName)
+  const offline = health ? !health.online : false
 
   useEffect(() => {
     const v = wrapRef.current?.querySelector('video')
@@ -165,9 +168,19 @@ export function LivePlayer({ cameraName, config }: {
 
   return (
     <div ref={wrapRef} className="relative h-full w-full bg-black">
-      <StatusBadge status={status} />
-      <MsePlayer stream={stream} />
-      {status === 'error' && <StillImage cam={cameraName} />}
+      {!offline && <StatusBadge status={status} />}
+      {offline ? (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-white/70">
+          <span className="text-2xl opacity-60">⚠</span>
+          <p className="text-[12px] font-medium">Camera offline</p>
+          <p className="text-[10px] opacity-70">No signal — will reconnect automatically</p>
+        </div>
+      ) : (
+        <>
+          <MsePlayer stream={stream} />
+          {status === 'error' && <StillImage cam={cameraName} />}
+        </>
+      )}
     </div>
   )
 }

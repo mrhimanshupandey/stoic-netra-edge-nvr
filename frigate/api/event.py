@@ -1290,6 +1290,46 @@ async def delete_retain(event_id: str, request: Request):
     )
 
 
+# --- Stoic Netra fork addition (UPSTREAM-DIVERGENT) -------------------------
+# 0.18's PUT /events/{id}/false_positive submits to Frigate+ (needs PLUS_API_KEY)
+# and returns 400 without it. We need plain local FP marking for triage UX, so
+# this endpoint sets the flag directly. Keep this marker when re-syncing upstream.
+@router.put(
+    "/events/{event_id}/set_false_positive",
+    response_model=GenericResponse,
+    dependencies=[Depends(require_role(["admin"]))],
+    summary="Mark event as false positive locally (no Frigate+ submission)",
+)
+async def set_false_positive(event_id: str, request: Request):
+    try:
+        event = Event.get(Event.id == event_id)
+        await require_camera_access(event.camera, request=request)
+    except DoesNotExist:
+        return JSONResponse(
+            content=({"success": False, "message": "Event " + event_id + " not found"}),
+            status_code=404,
+        )
+
+    event.false_positive = True if not event.false_positive else None
+    event.save()
+
+    return JSONResponse(
+        content=(
+            {
+                "success": True,
+                "message": "Event "
+                + event_id
+                + " false_positive="
+                + str(event.false_positive),
+            }
+        ),
+        status_code=200,
+    )
+
+
+# --- end Stoic Netra fork addition ------------------------------------------
+
+
 @router.post(
     "/events/{event_id}/sub_label",
     response_model=GenericResponse,

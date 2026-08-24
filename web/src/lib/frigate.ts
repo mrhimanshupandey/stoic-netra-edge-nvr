@@ -62,8 +62,11 @@ export const frigate = {
     api.get<FrigateEvent[]>(`api/events${q({ ...params })}`),
   event: (id: string) => api.get<FrigateEvent>(`api/events/${id}`),
   eventRetain: (id: string, days = 30) => api.post(`api/events/${id}/retain`, { days }),
-  eventFalsePositive: (id: string) => api.put(`api/events/${id}/false_positive`),
-  eventSubLabel: (id: string, subLabel: string) => api.post(`api/events/${id}/sub_label`, { subLabel }),
+  eventUnretain: (id: string) => api.del(`api/events/${id}/retain`),
+  // Stoic fork endpoint: local FP toggle (upstream /false_positive needs Frigate+ key)
+  eventFalsePositive: (id: string) => api.put(`api/events/${id}/set_false_positive`),
+  eventSubLabel: (id: string, subLabel: string | null) =>
+    api.post(`api/events/${id}/sub_label`, { subLabel: subLabel ?? '' }),
   eventDelete: (id: string) => api.del(`api/events/${id}`),
 
   // ---- review ----
@@ -72,6 +75,7 @@ export const frigate = {
   reviewSummary: (params: { after?: number } = {}) =>
     api.get<unknown>(`api/review/summary${q(params)}`),
   reviewViewed: (ids: string[]) => api.post('api/reviews/viewed', { ids }),
+  markReviewed: (ids: string[]) => api.post('api/reviews/viewed', { ids }),
 
   // ---- recordings ----
   recordings: (cam: string, params: { after?: number; before?: number } = {}) =>

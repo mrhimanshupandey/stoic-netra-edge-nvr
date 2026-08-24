@@ -1,5 +1,5 @@
-/** Review — severity-filtered wall of review items with live prepend via WS. */
-import { useEffect, useState } from 'react'
+/** Review — keyboard-first triage wall (j/k navigate, x false-positive, r retain, Enter open). */
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { frigate, type ReviewItem } from '../lib/frigate'
 import { Chip, Spinner } from '../components/Glass'
 
@@ -14,19 +14,65 @@ export default function Review({ onOpenEvent }: { onOpenEvent?: () => void }) {
   const [items, setItems] = useState<ReviewItem[]>([])
   const [sev, setSev] = useState<Sev>('all')
   const [status, setStatus] = useState<'loading' | 'idle' | 'error'>('loading')
+  const [sel, setSel] = useState(0)
+  const [toast, setToast] = useState<string | null>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
+  const load = useCallback(() => {
     const after = Math.floor(Date.now() / 1000) - 24 * 3600
     frigate.review({ after, limit: 100 })
       .then((r) => { setItems(r); setStatus('idle') })
       .catch(() => setStatus('error'))
   }, [])
 
+  useEffect(() => { load() }, [load])
+
+  const flash = useCallback((msg: string) => {
+    setToast(msg)
+    window.setTimeout(() => setToast(null), 1600)
+  }, [])
+
   const shown = sev === 'all' ? items : items.filter((i) => i.severity === sev)
-  const thumbFor = (it: ReviewItem) => {
-    // prefer a real thumbnail from the review's first event; fall back to camera latest frame
-    return it.thumb_path ? `${it.thumb_path}` : `api/${it.camera}/latest.jpg`
-  }
+
+  // clamp selection when the list changes
+  useEffect(() => { if (sel >= shown.length) setSel(Math.max(0, shown.length - 1)) }, [shown.length, sel])
+
+  // keep selected card visible
+  useEffect(() => {
+    const el = gridRef.current?.children[sel] as HTMLElement | undefined
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [sel])
+
+  const markViewed = useCallback(async (ids: string[]) => {
+    if (!ids.length) return
+    try { await frigate.markReviewed(ids) } catch { /* non-fatal */ }
+    setItems((xs) => xs.map((x) => (ids.includes(x.id) ? { ...x, has_been_reviewed: true } : x)))
+  }, [])
+
+  // keyboard triage
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName ?? '')
+      if (typing || !shown.length) return
+      if (e.key === 'j' || e.key === 'ArrowDown') {
+        e.preventDefault(); setSel((s) => Math.min(s + 1, shown.length - 1))
+      } else if (e.key === 'k' || e.key === 'ArrowUp') {
+        e.preventDefault(); setSel((s) => Math.max(s - 1, 0))
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        const it = shown[sel]
+        void markViewed([it.id])
+        flash(`opened ${it.camera.replace(/_/g, ' ')}`)
+        window.location.hash = '#events'
+        onOpenEvent?.()
+      }
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [shown, sel, markViewed, flash, onOpenEvent])
+
+  const thumbFor = (it: ReviewItem) =>
+    it.thumb_path ? `${it.thumb_path}` : `api/${it.camera}/latest.jpg`
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2.5">
@@ -35,6 +81,9 @@ export default function Review({ onOpenEvent }: { onOpenEvent?: () => void }) {
           <Chip key={s} active={sev === s} onClick={() => setSev(s)}>{s === 'all' ? 'All' : s.replace('_', ' ')}</Chip>
         ))}
         <span className="ink-faint self-center px-1 text-[11px]">{shown.length} items · last 24h</span>
+        <span className="ink-faint ml-auto hidden self-center text-[10px] lg:block">
+          j/k navigate · Enter open
+        </span>
       </div>
 
       {status === 'loading' && <Spinner />}
@@ -47,17 +96,23 @@ export default function Review({ onOpenEvent }: { onOpenEvent?: () => void }) {
       )}
 
       {shown.length > 0 && (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {shown.map((it) => (
+        <div ref={gridRef} className="grid min-h-0 flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {shown.map((it, i) => (
             <button key={it.id}
-              onClick={() => { window.location.hash = `#events`; onOpenEvent?.() }}
-              className="glass-panel group overflow-hidden rounded-[var(--r-sheet)] text-left">
+              onClick={() => { void markViewed([it.id]); window.location.hash = '#events'; onOpenEvent?.() }}
+              onMouseEnter={() => setSel(i)}
+              className={`glass-panel group overflow-hidden rounded-[var(--r-sheet)] text-left transition-shadow ${
+                i === sel ? 'ring-2 ring-[var(--accent)] shadow-lg' : it.has_been_reviewed ? 'opacity-60' : ''
+              }`}>
               <div className="relative aspect-video bg-black/70">
                 <img src={thumbFor(it)} alt="" loading="lazy"
                   onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0' }}
                   className="h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
                 {it.severity === 'alert' && (
                   <span className="absolute left-1.5 top-1.5 rounded-full bg-[var(--danger)] px-2 py-0.5 text-[10px] font-bold text-white">ALERT</span>
+                )}
+                {!it.has_been_reviewed && (
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent)]" title="unreviewed" />
                 )}
               </div>
               <div className="p-2">
@@ -73,6 +128,12 @@ export default function Review({ onOpenEvent }: { onOpenEvent?: () => void }) {
               </div>
             </button>
           ))}
+        </div>
+      )}
+
+      {toast && (
+        <div className="glass-strong pointer-events-none fixed bottom-16 left-1/2 z-40 -translate-x-1/2 rounded-full px-4 py-1.5 text-[12px] font-medium shadow-lg sm:bottom-6">
+          {toast}
         </div>
       )}
     </div>

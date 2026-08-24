@@ -1,4 +1,4 @@
-/** EventDetail — clip/snapshot, facts, retain / false-positive / sub-label actions. */
+/** EventDetail — clip/snapshot, facts, retain / false-positive / sub-label / delete actions. */
 import { useEffect, useState } from 'react'
 import { frigate, type FrigateEvent } from '../lib/frigate'
 import { Modal } from '../components/Glass'
@@ -7,14 +7,31 @@ export default function EventDetail({ id, onClose }: { id: string; onClose: () =
   const [ev, setEv] = useState<FrigateEvent | null>(null)
   const [status, setStatus] = useState<'loading' | 'idle' | 'error'>('loading')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [confirmDel, setConfirmDel] = useState(false)
+  const [subEditing, setSubEditing] = useState(false)
+  const [subDraft, setSubDraft] = useState('')
 
-  useEffect(() => {
-    frigate.event(id).then((e) => { setEv(e); setStatus('idle') }).catch(() => setStatus('error'))
-  }, [id])
+  const load = () => frigate.event(id).then((e) => { setEv(e); setStatus('idle') }).catch(() => setStatus('error'))
+  useEffect(() => { void load() }, [id])
 
-  async function action(label: string, fn: () => Promise<unknown>) {
-    try { await fn(); setMsg({ ok: true, text: `${label} ✓` }) }
-    catch (e) { setMsg({ ok: false, text: e instanceof Error && e.message.includes('401') ? 'Not authorized' : `${label} failed` }) }
+  async function action(label: string, fn: () => Promise<unknown>, reloadAfter = true) {
+    try { await fn(); if (reloadAfter) await load(); setMsg({ ok: true, text: `${label} ✓` }) }
+    catch (e) { setMsg({ ok: false, text: e instanceof Error && e.message.includes('401') ? 'Not authorized (admin only)' : `${label} failed` }) }
+  }
+
+  async function toggleFp() {
+    await action(ev?.false_positive ? 'Unmarked false positive' : 'Marked false positive', () => frigate.eventFalsePositive(id))
+  }
+  async function toggleRetain() {
+    if (ev?.retain_indefinitely) await action('Retention removed', () => frigate.eventUnretain(id))
+    else await action('Kept 30 days', () => frigate.eventRetain(id))
+  }
+  async function saveSubLabel() {
+    setSubEditing(false)
+    await action(subDraft ? `Sub-label "${subDraft}"` : 'Sub-label cleared', () => frigate.eventSubLabel(id, subDraft || null))
+  }
+  async function del() {
+    try { await frigate.eventDelete(id); onClose() } catch { setMsg({ ok: false, text: 'Delete failed' }) }
   }
 
   const pct = (n?: number) => (n == null ? '—' : `${Math.round(n * 100)}%`)
@@ -27,6 +44,12 @@ export default function EventDetail({ id, onClose }: { id: string; onClose: () =
           {ev ? `${ev.camera.replace(/_/g, ' ')} · ${ev.label}` : 'Event'}
         </h3>
         <div className="flex-1" />
+        <a href={`api/events/${id}/clip.mp4`} download={`${ev?.camera}-${id}.mp4`}
+          className="glass-btn-secondary px-2.5 py-1 text-xs" title="download clip">⭳</a>
+        <button onClick={() => { if (!confirmDel) { setConfirmDel(true); window.setTimeout(() => setConfirmDel(false), 3000) } else void del() }}
+          className={`px-2.5 py-1 text-xs ${confirmDel ? 'bg-[var(--danger)] text-white' : 'glass-btn-secondary'}`}>
+          {confirmDel ? 'sure?' : 'delete'}
+        </button>
         <button onClick={onClose} className="glass-btn-secondary px-2.5 py-1 text-xs">✕</button>
       </div>
 
@@ -36,8 +59,8 @@ export default function EventDetail({ id, onClose }: { id: string; onClose: () =
       {ev && (
         <>
           {ev.has_clip
-            ? <video controls autoPlay src={`api/events/${ev.id}/clip.mp4`} className="aspect-video w-full rounded-[var(--r-control)] bg-black" />
-            : <img src={`api/events/${ev.id}/snapshot.jpg`} alt="snapshot" className="aspect-video w-full object-cover" />}
+            ? <video controls autoPlay src={`api/events/${id}/clip.mp4`} className="aspect-video w-full rounded-[var(--r-control)] bg-black" />
+            : <img src={`api/events/${id}/snapshot.jpg`} alt="snapshot" className="aspect-video w-full object-cover" />}
 
           <div className="mt-3 grid grid-cols-2 gap-2.5">
             <Fact k="Label" v={`${ev.label} · ${pct(ev.top_score)}`} />
@@ -48,18 +71,32 @@ export default function EventDetail({ id, onClose }: { id: string; onClose: () =
             <Fact k="False positive" v={ev.false_positive ? 'yes — marked' : 'no'} />
           </div>
 
-          {ev.zones?.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {ev.zones.map((z) => <span key={z} className="glass-chip px-2 py-0.5 text-[11px]">zone · {z}</span>)}
-              {ev.sub_label && <span className="glass-chip px-2 py-0.5 text-[11px]">sub · {ev.sub_label}</span>}
-            </div>
-          )}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {ev.zones?.map((z) => <span key={z} className="glass-chip px-2 py-0.5 text-[11px]">zone · {z}</span>)}
+            {!subEditing && (
+              <button onClick={() => { setSubDraft(ev.sub_label ?? ''); setSubEditing(true) }}
+                className="glass-chip px-2 py-0.5 text-[11px] hover:bg-black/[0.06]">
+                {ev.sub_label ? `sub · ${ev.sub_label} ✎` : '+ sub-label'}
+              </button>
+            )}
+            {subEditing && (
+              <span className="flex items-center gap-1.5">
+                <input autoFocus value={subDraft} onChange={(e) => setSubDraft(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') void saveSubLabel(); if (e.key === 'Escape') setSubEditing(false) }}
+                  placeholder="name…" className="glass-field px-2 py-0.5 text-[11px] w-32" />
+                <button onClick={() => void saveSubLabel()} className="text-[11px] text-[var(--accent-ink)] font-medium">save</button>
+                <button onClick={() => setSubEditing(false)} className="ink-faint text-[11px]">esc</button>
+              </span>
+            )}
+          </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button onClick={() => action('Retained 30 days', () => frigate.eventRetain(ev.id))} className="glass-btn px-3 py-1.5 text-[12px] font-medium">Keep 30d</button>
-            {!ev.false_positive && (
-              <button onClick={() => action('Marked false positive', () => frigate.eventFalsePositive(ev.id))} className="glass-btn-secondary px-3 py-1.5 text-[12px]">Mark false positive</button>
-            )}
+            <button onClick={() => void toggleRetain()} className="glass-btn px-3 py-1.5 text-[12px] font-medium">
+              {ev.retain_indefinitely ? 'Stop keeping' : 'Keep 30d'}
+            </button>
+            <button onClick={() => void toggleFp()} className={`px-3 py-1.5 text-[12px] ${ev.false_positive ? 'glass-btn' : 'glass-btn-secondary'}`}>
+              {ev.false_positive ? 'Unmark FP' : 'Mark false positive'}
+            </button>
             {msg && <span className={`text-[12px] ${msg.ok ? 'text-[var(--success)]' : 'text-[var(--danger)]'}`}>{msg.text}</span>}
           </div>
         </>
