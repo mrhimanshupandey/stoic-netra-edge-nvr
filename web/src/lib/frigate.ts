@@ -29,6 +29,7 @@ export interface ReviewItem {
 }
 
 export interface RecordingSegment {
+  id?: string
   start_time: number
   end_time: number
   motion: number
