@@ -1,13 +1,14 @@
-/** Review — keyboard-first triage wall (j/k navigate, x false-positive, r retain, Enter open). */
-import { useCallback, useEffect, useRef, useState } from 'react'
+/** Review — keyboard-first triage wall (j/k navigate, Enter open). Paginated + grouped by time. */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { frigate, type ReviewItem } from '../lib/frigate'
 import { Chip, Spinner } from '../components/Glass'
 
 const SEVS = ['all', 'alert', 'detection', 'significant_motion'] as const
 type Sev = (typeof SEVS)[number]
+const PAGE = 24
 
-function fmt(ts: number) {
-  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ts * 1000))
+function fmtClock(ts: number) {
+  return new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
 export default function Review({ onOpenEvent }: { onOpenEvent?: () => void }) {
@@ -15,7 +16,7 @@ export default function Review({ onOpenEvent }: { onOpenEvent?: () => void }) {
   const [sev, setSev] = useState<Sev>('all')
   const [status, setStatus] = useState<'loading' | 'idle' | 'error'>('loading')
   const [sel, setSel] = useState(0)
-  const [toast, setToast] = useState<string | null>(null)
+  const [page, setPage] = useState(0)
   const gridRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(() => {
@@ -27,15 +28,13 @@ export default function Review({ onOpenEvent }: { onOpenEvent?: () => void }) {
 
   useEffect(() => { load() }, [load])
 
-  const flash = useCallback((msg: string) => {
-    setToast(msg)
-    window.setTimeout(() => setToast(null), 1600)
-  }, [])
+  const shown = useMemo(() => (sev === 'all' ? items : items.filter((i) => i.severity === sev)), [items, sev])
+  const pageCount = Math.max(1, Math.ceil(shown.length / PAGE))
+  const safePage = Math.min(page, pageCount - 1)
+  const pageItems = shown.slice(safePage * PAGE, safePage * PAGE + PAGE)
 
-  const shown = sev === 'all' ? items : items.filter((i) => i.severity === sev)
-
-  // clamp selection when the list changes
-  useEffect(() => { if (sel >= shown.length) setSel(Math.max(0, shown.length - 1)) }, [shown.length, sel])
+  useEffect(() => { setPage(0) }, [sev])
+  useEffect(() => { if (sel >= pageItems.length) setSel(Math.max(0, pageItems.length - 1)) }, [pageItems.length, sel])
 
   // keep selected card visible
   useEffect(() => {
@@ -53,37 +52,62 @@ export default function Review({ onOpenEvent }: { onOpenEvent?: () => void }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName ?? '')
-      if (typing || !shown.length) return
+      if (typing || !pageItems.length) return
       if (e.key === 'j' || e.key === 'ArrowDown') {
-        e.preventDefault(); setSel((s) => Math.min(s + 1, shown.length - 1))
+        e.preventDefault()
+        if (sel < pageItems.length - 1) setSel(sel + 1)
+        else if (safePage < pageCount - 1) { setPage(safePage + 1); setSel(0) }
       } else if (e.key === 'k' || e.key === 'ArrowUp') {
-        e.preventDefault(); setSel((s) => Math.max(s - 1, 0))
+        e.preventDefault()
+        if (sel > 0) setSel(sel - 1)
+        else if (safePage > 0) { setPage(safePage - 1); setSel(PAGE - 1) }
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault()
-        const it = shown[sel]
+        const it = pageItems[sel]
+        if (!it) return
         void markViewed([it.id])
-        flash(`opened ${it.camera.replace(/_/g, ' ')}`)
         window.location.hash = '#events'
         onOpenEvent?.()
       }
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [shown, sel, markViewed, flash, onOpenEvent])
+  }, [pageItems, sel, safePage, pageCount, markViewed, onOpenEvent])
 
-  const thumbFor = (it: ReviewItem) =>
-    it.thumb_path ? `${it.thumb_path}` : `api/${it.camera}/latest.jpg`
+  const thumbFor = (it: ReviewItem) => {
+    // API returns /media/frigate/clips/...; nginx serves that tree at /clips/
+    if (it.thumb_path) return it.thumb_path.replace(/^\/media\/frigate/, '')
+    return `api/${it.camera}/latest.jpg`
+  }
+
+  // group this page's items into "newer than X" buckets for scannability
+  const now = Date.now() / 1000
+  const bucketOf = (ts: number) => {
+    const ageH = (now - ts) / 3600
+    if (ageH < 1) return 'Last hour'
+    if (ageH < 4) return 'Last 4 hours'
+    if (ageH < 12) return 'Last 12 hours'
+    return 'Older today'
+  }
+
+  let lastBucket = ''
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2.5">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {SEVS.map((s) => (
           <Chip key={s} active={sev === s} onClick={() => setSev(s)}>{s === 'all' ? 'All' : s.replace('_', ' ')}</Chip>
         ))}
-        <span className="ink-faint self-center px-1 text-[11px]">{shown.length} items · last 24h</span>
-        <span className="ink-faint ml-auto hidden self-center text-[10px] lg:block">
-          j/k navigate · Enter open
-        </span>
+        <span className="ink-faint px-1 text-[11px]">{shown.length} items · last 24h</span>
+        <div className="flex-1" />
+        {/* pager */}
+        {pageCount > 1 && (
+          <span className="flex items-center gap-1.5">
+            <Chip onClick={() => { setPage(safePage - 1); setSel(0) }}>‹</Chip>
+            <span className="ink-muted text-[11px]">{safePage + 1}/{pageCount}</span>
+            <Chip onClick={() => { setPage(safePage + 1); setSel(0) }}>›</Chip>
+          </span>
+        )}
       </div>
 
       {status === 'loading' && <Spinner />}
@@ -95,45 +119,50 @@ export default function Review({ onOpenEvent }: { onOpenEvent?: () => void }) {
         </div>
       )}
 
-      {shown.length > 0 && (
-        <div ref={gridRef} className="grid min-h-0 flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {shown.map((it, i) => (
-            <button key={it.id}
-              onClick={() => { void markViewed([it.id]); window.location.hash = '#events'; onOpenEvent?.() }}
-              onMouseEnter={() => setSel(i)}
-              className={`glass-panel group overflow-hidden rounded-[var(--r-sheet)] text-left transition-shadow ${
-                i === sel ? 'ring-2 ring-[var(--accent)] shadow-lg' : it.has_been_reviewed ? 'opacity-60' : ''
-              }`}>
-              <div className="relative aspect-video bg-black/70">
-                <img src={thumbFor(it)} alt="" loading="lazy"
-                  onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0' }}
-                  className="h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
-                {it.severity === 'alert' && (
-                  <span className="absolute left-1.5 top-1.5 rounded-full bg-[var(--danger)] px-2 py-0.5 text-[10px] font-bold text-white">ALERT</span>
+      {status === 'idle' && pageItems.length > 0 && (
+        <div ref={gridRef} className="grid min-h-0 flex-1 auto-rows-min content-start grid-cols-1 gap-x-3 gap-y-4 overflow-y-auto pb-2 pr-0.5 sm:grid-cols-2 xl:grid-cols-3">
+          {pageItems.map((it, i) => {
+            const bucket = bucketOf(it.start_time)
+            const showHeader = bucket !== lastBucket
+            lastBucket = bucket
+            return (
+              <div key={it.id} className={showHeader ? 'contents' : 'contents'}>
+                {showHeader && (
+                  <p className="col-span-full -mb-1 mt-1 text-[10px] font-semibold uppercase tracking-widest text-[var(--ink-faint)] first:mt-0">
+                    {bucket}
+                  </p>
                 )}
-                {!it.has_been_reviewed && (
-                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent)]" title="unreviewed" />
-                )}
-              </div>
-              <div className="p-2">
-                <div className="text-[12px] font-medium capitalize">{(it.camera || '').replace(/_/g, ' ')}</div>
-                <div className="ink-faint text-[11px]">{fmt(it.start_time)}</div>
-                {it.data?.objects?.length ? (
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {it.data.objects.slice(0, 3).map((o) => (
-                      <span key={o} className="glass-chip px-1.5 py-0.5 text-[10px]">{o}</span>
-                    ))}
+                <button
+                  onClick={() => { void markViewed([it.id]); window.location.hash = '#events'; onOpenEvent?.() }}
+                  onMouseEnter={() => setSel(i)}
+                  className={`glass-panel group overflow-hidden rounded-[var(--r-sheet)] text-left transition-shadow ${
+                    i === sel ? 'ring-2 ring-[var(--accent)] shadow-lg' : it.has_been_reviewed ? 'opacity-55' : ''
+                  }`}>
+                  <div className="relative aspect-video bg-black/70">
+                    <img src={thumbFor(it)} alt="" loading="lazy"
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden' }}
+                      className="h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
+                    {it.severity === 'alert' && (
+                      <span className="absolute left-2 top-2 rounded-[var(--r-pill)] bg-[var(--danger)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white shadow">ALERT</span>
+                    )}
+                    {!it.has_been_reviewed && (
+                      <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--accent)] shadow" title="unreviewed" />
+                    )}
+                    <span className="absolute bottom-2 right-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
+                      {fmtClock(it.start_time)}
+                    </span>
                   </div>
-                ) : null}
+                  <div className="flex items-center gap-2 px-2.5 py-2">
+                    <span className="truncate text-[12.5px] font-medium capitalize">{it.camera.replace(/_/g, ' ')}</span>
+                    <div className="flex-1" />
+                    {it.data?.objects?.length ? (
+                      <span className="ink-faint shrink-0 text-[11px] capitalize">{it.data.objects.slice(0, 2).join(', ')}</span>
+                    ) : null}
+                  </div>
+                </button>
               </div>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {toast && (
-        <div className="glass-strong pointer-events-none fixed bottom-16 left-1/2 z-40 -translate-x-1/2 rounded-full px-4 py-1.5 text-[12px] font-medium shadow-lg sm:bottom-6">
-          {toast}
+            )
+          })}
         </div>
       )}
     </div>
