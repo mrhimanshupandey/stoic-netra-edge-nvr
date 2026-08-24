@@ -13,13 +13,13 @@ detectors:
 go2rtc:
   streams:
     outside_right:
-      - ffmpeg:rtsp://192.168.1.209:554/ch01.264#tcp
+      - rtsp://100.72.201.125:8554/outside_right#tcp
     outside_left:
-      - ffmpeg:rtsp://192.168.1.202:554/ch01.264#tcp
+      - rtsp://100.72.201.125:8554/outside_left#tcp
     inside_front:
-      - rtsp://192.168.1.30/live/0/MAIN
+      - rtsp://100.72.201.125:8554/inside_front#tcp
     inside_back:
-      - rtsp://192.168.1.200/live/0/MAIN
+      - rtsp://100.72.201.125:8554/inside_back#tcp
     # H.264 transcodes for browser playback (HEVC won't play in browsers).
     # IMPORTANT: transcodes pull from go2rtc's own restream (the stream name),
     # NOT from the camera directly — these cameras reject extra concurrent
