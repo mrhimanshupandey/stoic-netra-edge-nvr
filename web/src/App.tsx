@@ -1,8 +1,18 @@
-/** App entry: auth gate, hash-based tab routing, screen placeholders (Phase 2). */
+/** App entry: auth gate, hash-based tab routing, Phase 3 screens. */
 import { useEffect, useState } from 'react'
 import { AuthProvider, useFrigateAuth } from './lib/auth'
+import { wsStore } from './lib/ws'
 import { AppShell, type Tab } from './components/shell/AppShell'
-import { Spinner, EmptyState, Field, Button } from './components/Glass'
+import { Spinner } from './components/Glass'
+import LiveGrid from './screens/LiveGrid'
+import CameraDetail from './screens/CameraDetail'
+import Review from './screens/Review'
+import EventsFeed from './screens/EventsFeed'
+import EventDetail from './screens/EventDetail'
+import Recordings from './screens/Recordings'
+import Archive from './screens/Archive'
+import Access from './screens/Access'
+import Settings from './screens/Settings'
 
 const TABS: Tab[] = ['live', 'review', 'events', 'record', 'archive', 'settings', 'access']
 
@@ -26,11 +36,10 @@ function Login({ firstTime }: { firstTime: boolean }) {
     setBusy(true)
     try {
       if (firstTime) {
-        // bootstrap admin via /api/users (no auth required on first run)
         const res = await fetch('/api/users', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '1' },
-          body: JSON.stringify({ user_name: user, password, role: 'admin' }),
+          body: JSON.stringify({ username: user, password, role: 'admin' }),
         })
         if (!res.ok && res.status !== 409) throw new Error(`setup failed (${res.status})`)
       }
@@ -51,50 +60,65 @@ function Login({ firstTime }: { firstTime: boolean }) {
         <p className="ink-faint text-[12px]">{firstTime ? 'Create the admin account to begin' : 'Private camera access'}</p>
       </div>
       <form onSubmit={submit} className="glass-panel w-full max-w-xs space-y-3 rounded-[var(--r-sheet)] p-4">
-        <Field type="text" placeholder="username" value={user} onChange={(e) => setUser(e.target.value)}
+        <Field2 type="text" placeholder="username" value={user} onChange={(e) => setUser(e.target.value)}
           disabled={firstTime} autoComplete="username" required />
-        <Field type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)}
+        <Field2 type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)}
           autoComplete={firstTime ? 'new-password' : 'current-password'} required />
         {firstTime && (
-          <Field type="password" placeholder="confirm password" value={confirm}
+          <Field2 type="password" placeholder="confirm password" value={confirm}
             onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
         )}
         {error && <p className="text-center text-[12px] text-[var(--danger)]">{error}</p>}
-        <Button type="submit" disabled={busy} className="w-full">
+        <button type="submit" disabled={busy}
+          className="glass-btn w-full py-1.5 text-[12px] font-medium">
           {busy ? '…' : firstTime ? 'Create account & sign in' : 'Sign in'}
-        </Button>
+        </button>
       </form>
       <p className="ink-faint text-[11px]">E2E-ready NVR · runs entirely on your hardware</p>
     </div>
   )
 }
 
+function Field2(props: React.InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} className={`glass-field px-2.5 py-1.5 text-[13px] ${props.className ?? ''}`} />
+}
+
 function Shell() {
   const [tab, setTab] = useState<Tab>(tabFromHash)
+  const [openCam, setOpenCam] = useState<string | null>(null)
+  const [openEvent, setOpenEvent] = useState<string | null>(null)
+
   useEffect(() => {
     const h = () => setTab(tabFromHash())
     window.addEventListener('hashchange', h)
     return () => window.removeEventListener('hashchange', h)
   }, [])
+
+  // lazy-connect WS once authed
+  useEffect(() => { wsStore.connect() }, [])
+
   function go(t: Tab) { window.location.hash = `#${t}`; setTab(t) }
 
   return (
     <AppShell tab={tab} setTab={go}>
-      {tab === 'live' ? (
-        <Phase2Placeholder />
-      ) : (
-        <EmptyState title={`${tab[0].toUpperCase()}${tab.slice(1)} screen`} hint="Coming in Phase 3 — scaffold only." />
+      {tab === 'live' && (
+        <>
+          <LiveGrid onOpen={setOpenCam} />
+          {openCam && <CameraDetail cam={openCam} onClose={() => setOpenCam(null)} />}
+        </>
       )}
+      {tab === 'review' && <Review />}
+      {tab === 'events' && (
+        <>
+          <EventsFeed onOpen={setOpenEvent} />
+          {openEvent && <EventDetail id={openEvent} onClose={() => setOpenEvent(null)} />}
+        </>
+      )}
+      {tab === 'record' && <Recordings />}
+      {tab === 'archive' && <Archive />}
+      {tab === 'settings' && <Settings />}
+      {tab === 'access' && <Access />}
     </AppShell>
-  )
-}
-
-/** Minimal live grid so Phase 2 proves players + config + WS end-to-end. */
-function Phase2Placeholder() {
-  return (
-    <div className="grid h-full place-items-center">
-      <EmptyState title="Live grid arrives in Phase 3" hint="Auth, WS and player plumbing verified in this phase." />
-    </div>
   )
 }
 

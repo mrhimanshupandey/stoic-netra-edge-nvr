@@ -86,7 +86,7 @@ export const frigate = {
   deleteExport: (paths: string[]) => api.post('api/exports/delete', { paths }),
 
   // ---- users ----
-  users: () => api.get<{ user_name: string; role: string }[]>('api/users').catch(() => []),
+  users: () => api.get<{ username: string; role: string }[]>('api/users').catch(() => []),
   createUser: (user_name: string, password: string, role: string) =>
     api.post('api/users', { user_name, password, role }),
   deleteUser: (username: string) => api.del(`api/users/${username}`),
