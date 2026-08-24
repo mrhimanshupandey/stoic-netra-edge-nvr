@@ -4,6 +4,17 @@ import { StatusBadge } from '../Glass'
 
 const base = (): string => (window as unknown as { baseUrl?: string }).baseUrl ?? '/'
 
+/**
+ * Resolve the browser-playable go2rtc stream for a camera.
+ * Real cams are HEVC (browser-undecodable) → prefer `<cam>_h264` transcode;
+ * falls back to the raw name for H.264-native setups.
+ */
+export function liveStreamFor(cam: string, config?: Record<string, unknown> | null): string {
+  const streams = ((config?.go2rtc as Record<string, unknown>)?.streams ?? {}) as Record<string, unknown>
+  if (streams[`${cam}_h264`]) return `${cam}_h264`
+  return cam
+}
+
 /** MJPEG/snapshot polling tile — always works. */
 export function StillImage({ cam }: { cam: string }) {
   const [t, setT] = useState(Date.now())
@@ -64,10 +75,11 @@ export function MsePlayer({ stream }: { stream: string }) {
 export type LiveMode = 'mse' | 'snapshot'
 
 /** Mode chooser + status badge wrapper. */
-export function LivePlayer({ cameraName, restreamed = true }: {
+export function LivePlayer({ cameraName, config }: {
   cameraName: string
-  restreamed?: boolean
+  config?: Record<string, unknown> | null
 }) {
+  const stream = liveStreamFor(cameraName, config)
   const [status, setStatus] = useState<'loading' | 'live' | 'error'>('loading')
   const wrapRef = useRef<HTMLDivElement>(null)
 
@@ -82,9 +94,8 @@ export function LivePlayer({ cameraName, restreamed = true }: {
   return (
     <div ref={wrapRef} className="relative h-full w-full bg-black">
       <StatusBadge status={status} />
-      {(restreamed || status === 'error') && restreamed && <MsePlayer stream={cameraName} />}
-      {!restreamed && <StillImage cam={cameraName} />}
-      {restreamed && status === 'error' && <StillImage cam={cameraName} />}
+      <MsePlayer stream={stream} />
+      {status === 'error' && <StillImage cam={cameraName} />}
     </div>
   )
 }

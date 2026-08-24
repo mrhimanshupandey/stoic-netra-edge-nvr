@@ -1,11 +1,13 @@
 /** Fullscreen camera overlay: live feed, snapshot download, mode switch. */
 import { useEffect, useState } from 'react'
 import { Modal, Chip } from '../components/Glass'
-import { MsePlayer, StillImage } from '../components/player/LivePlayer'
+import { MsePlayer, StillImage, liveStreamFor } from '../components/player/LivePlayer'
+import { useConfig } from '../hooks/useConfig'
 
 type Mode = 'live' | 'snapshot'
 
 export default function CameraDetail({ cam, onClose }: { cam: string; onClose: () => void }) {
+  const { config } = useConfig()
   const [mode, setMode] = useState<Mode>(() => (localStorage.getItem(`netra.mode.${cam}`) as Mode) || 'live')
 
   useEffect(() => { localStorage.setItem(`netra.mode.${cam}`, mode) }, [cam, mode])
@@ -29,7 +31,7 @@ export default function CameraDetail({ cam, onClose }: { cam: string; onClose: (
       </div>
 
       <div className="aspect-video w-full overflow-hidden rounded-[var(--r-control)] bg-black">
-        {mode === 'live' ? <MsePlayer stream={cam} /> : <StillImage cam={cam} />}
+        {mode === 'live' ? <MsePlayer stream={liveStreamFor(cam, config)} /> : <StillImage cam={cam} />}
       </div>
       <p className="ink-faint mt-2 text-[11px]">
         Esc to close · PTZ controls activate automatically when a camera supports it.

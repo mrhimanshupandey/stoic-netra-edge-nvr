@@ -23,7 +23,7 @@ export default function LiveGrid({ onOpen }: { onOpen: (cam: string) => void }) 
           onClick={() => onOpen(cam)}
           className="group relative aspect-video overflow-hidden rounded-[var(--r-sheet)] border border-black/10 bg-black text-left shadow-sm transition-transform active:scale-[0.99]"
         >
-          <LivePlayer cameraName={cam} />
+          <LivePlayer cameraName={cam} config={config} />
           <span className="absolute bottom-1.5 left-2 z-10 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur">
             {cam.replace(/_/g, ' ')}
           </span>
