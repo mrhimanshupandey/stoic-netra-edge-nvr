@@ -5,6 +5,7 @@ import { frigate, type RecordingSegment } from '../lib/frigate'
 import { useConfig } from '../hooks/useConfig'
 import { Chip, Spinner, EmptyState } from '../components/Glass'
 import { DownloadIcon } from '../components/icons'
+import { CalendarPopover } from '../components/CalendarPopover'
 
 function dayBounds(offset: number) {
   const d = new Date(); d.setDate(d.getDate() - offset)
@@ -189,8 +190,16 @@ export default function Recordings() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-2.5">
       <div className="flex items-center gap-2">
+        <CalendarPopover
+          offset={offset}
+          onSelect={setOffset}
+          camKey={cam}
+          daysWithRecordings={async () => {
+            const summary = await frigate.recordingsSummary(cam) as { day: string }[] | null
+            return (summary ?? []).map((d) => d.day)
+          }}
+        />
         <Chip onClick={() => setOffset(offset + 1)}>‹ prev</Chip>
-        <span className="glass-chip px-2.5 py-1 text-[11px] font-medium">{bounds.label}{offset === 0 ? ' · today' : ''}</span>
         <Chip onClick={() => setOffset(Math.max(0, offset - 1))}>next ›</Chip>
         <span className="ink-faint ml-2 text-[11px]">{segs.length} clips</span>
       </div>
