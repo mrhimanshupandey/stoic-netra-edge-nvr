@@ -86,9 +86,9 @@ export const frigate = {
 
   // ---- exports ----
   exports: () => api.get<unknown[]>('api/exports').catch(() => []),
-  createExport: (cam: string, start: number, end: number) =>
-    api.post(`api/export/${cam}/start/${start}/end/${end}`),
-  deleteExport: (paths: string[]) => api.post('api/exports/delete', { paths }),
+  createExport: (cam: string, start: number, end: number, name?: string) =>
+    api.post(`api/export/${cam}/start/${start}/end/${end}`, { name: name ?? null }),
+  deleteExport: (ids: string[]) => api.post('api/exports/delete', { ids }),
 
   // ---- users ----
   users: () => api.get<{ username: string; role: string }[]>('api/users').catch(() => []),
