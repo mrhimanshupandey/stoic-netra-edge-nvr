@@ -34,10 +34,16 @@
   --e1: 0 1px 2px rgba(0,0,0,0.06), 0 3px 6px rgba(0,0,0,0.08);
   --e2: 0 2px 6px rgba(0,0,0,0.08), 0 10px 24px rgba(0,0,0,0.12);
 
+  /* Interactive overlays — theme-aware (hover/active tints on glass) */
+  --hover: rgba(0, 0, 0, 0.04);
+  --active: rgba(0, 0, 0, 0.08);
+  --panel-tint: rgba(0, 0, 0, 0.035);
+
   /* Motion — mac-like, quick ease */
   --mo-cubic: cubic-bezier(0.25, 0.1, 0.25, 1);
   --mo-dur: 140ms;
   --mo-dur-slow: 260ms;
+  --bg: #e8eaee;
   color-scheme: light;
 }
 
@@ -53,6 +59,9 @@
     --ink: #f5f5f7;
     --ink-muted: rgba(235, 235, 245, 0.62);
     --ink-faint: rgba(235, 235, 245, 0.38);
+    --hover: rgba(255, 255, 255, 0.07);
+    --active: rgba(255, 255, 255, 0.14);
+    --panel-tint: rgba(255, 255, 255, 0.06);
     --bg: #1a1a1c;
   }
 }
@@ -67,16 +76,31 @@
   --ink: #f5f5f7;
   --ink-muted: rgba(235, 235, 245, 0.62);
   --ink-faint: rgba(235, 235, 245, 0.38);
+  --hover: rgba(255, 255, 255, 0.07);
+  --active: rgba(255, 255, 255, 0.14);
+  --panel-tint: rgba(255, 255, 255, 0.06);
   --bg: #1a1a1c;
 }
 :root[data-theme='light'] {
   color-scheme: light;
+  /* explicit light: undo the OS-dark media query tokens */
+  --glass-bg: rgba(255, 255, 255, 0.52);
+  --glass-bg-strong: rgba(255, 255, 255, 0.68);
+  --glass-border: rgba(255, 255, 255, 0.42);
+  --glass-highlight: rgba(255, 255, 255, 0.9);
+  --ink: #1d1d1f;
+  --ink-muted: rgba(45, 45, 48, 0.62);
+  --ink-faint: rgba(45, 45, 48, 0.42);
+  --hover: rgba(0, 0, 0, 0.04);
+  --active: rgba(0, 0, 0, 0.08);
+  --panel-tint: rgba(0, 0, 0, 0.035);
+  --bg: #e8eaee;
 }
 
 html, body {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
     ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
-  background: #e8eaee;
+  background: var(--bg, #e8eaee);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
