@@ -6,6 +6,9 @@ import { useConfig } from '../hooks/useConfig'
 import { Chip, Spinner, EmptyState } from '../components/Glass'
 import { DownloadIcon } from '../components/icons'
 import { CalendarPopover } from '../components/CalendarPopover'
+import { MultiView } from '../components/MultiView'
+
+type ViewMode = 'single' | 'multi' | 'wall'
 
 function dayBounds(offset: number) {
   const d = new Date(); d.setDate(d.getDate() - offset)
@@ -145,6 +148,7 @@ export default function Recordings() {
   const [segs, setSegs] = useState<RecordingSegment[]>([])
   const [status, setStatus] = useState<'loading' | 'idle' | 'empty'>('loading')
   const [selHour, setSelHour] = useState<number | null>(null)
+  const [mode, setMode] = useState<ViewMode>('single')
 
   useEffect(() => { if (!cam && cams.length) setCam(cams[0]) }, [cams, cam])
 
@@ -204,10 +208,23 @@ export default function Recordings() {
         <span className="ink-faint ml-2 text-[11px]">{segs.length} clips</span>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {cams.map((c) => (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {mode === 'single' && cams.map((c) => (
           <Chip key={c} active={cam === c} onClick={() => setCam(c)}>{c.replace(/_/g, ' ')}</Chip>
         ))}
+        <div className="flex-1" />
+        {/* view mode switch */}
+        <span className="glass-chip flex items-center gap-0.5 p-0.5" role="group" aria-label="view mode">
+          {([['single', 'Single'], ['multi', `4-up`], ['wall', `${cams.length}-up`]] as const).map(([m, label]) => (
+            <button key={m} onClick={() => setMode(m as ViewMode)}
+              aria-pressed={mode === m}
+              className={`rounded-[var(--r-pill)] px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                mode === m ? 'bg-black/[0.08] text-[var(--accent-ink)] dark:bg-white/10' : 'ink-muted hover:bg-[var(--hover)]'
+              }`}>
+              {label}
+            </button>
+          ))}
+        </span>
       </div>
 
       {status === 'loading' && <Spinner />}
@@ -247,8 +264,8 @@ export default function Recordings() {
             <div className="mt-5" />
           </div>
 
-          {/* continuous hour player */}
-          {selHour != null && selHourStart != null && (
+          {/* continuous hour player / multiview / wall */}
+          {selHour != null && selHourStart != null && mode === 'single' && (
             <>
               <div className="flex items-center gap-2">
                 <p className="text-[12px] font-semibold uppercase tracking-wide ink-muted">
@@ -266,8 +283,26 @@ export default function Recordings() {
             </>
           )}
 
+          {selHour != null && selHourStart != null && mode === 'multi' && (
+            <>
+              <p className="text-[12px] font-semibold uppercase tracking-wide ink-muted">
+                4-up synced — all cameras at {String(selHour).padStart(2, '0')}:00
+              </p>
+              <MultiView cams={cams.slice(0, 4)} hourStart={selHourStart} hourEnd={selHourStart + 3600} />
+            </>
+          )}
+
+          {selHour != null && selHourStart != null && mode === 'wall' && (
+            <>
+              <p className="text-[12px] font-semibold uppercase tracking-wide ink-muted">
+                {cams.length}-up wall — sub-quality playback at {String(selHour).padStart(2, '0')}:00
+              </p>
+              <MultiView cams={cams} hourStart={selHourStart} hourEnd={selHourStart + 3600} />
+            </>
+          )}
+
           {!selHour && status === 'idle' && (
-            <EmptyState title="Pick an hour above" hint="The whole hour plays continuously — scrub through it below the video." />
+            <EmptyState title="Pick an hour above" hint="The whole hour plays continuously — scrub through it below the video. Or switch to 4-up / wall modes." />
           )}
         </div>
       )}
