@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { frigate } from '../lib/frigate'
 import { useConfig } from '../hooks/useConfig'
-import { Chip, Spinner, EmptyState, SecondaryButton } from '../components/Glass'
+import { Spinner, EmptyState, SecondaryButton } from '../components/Glass'
+import { DownloadIcon, CircleSpinner } from '../components/icons'
 
 interface ExportItem {
   id: string
@@ -16,13 +17,6 @@ interface ExportItem {
 function fmt(ts: number) {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ts * 1000))
 }
-function fmtBytes(n?: number | null) {
-  if (!n) return ''
-  if (n > 1e9) return `${(n / 1e9).toFixed(1)} GB`
-  if (n > 1e6) return `${(n / 1e6).toFixed(0)} MB`
-  return `${(n / 1e3).toFixed(0)} KB`
-}
-
 export default function Archive() {
   const { config } = useConfig()
   const cams = Object.keys(config?.cameras ?? {})
@@ -154,12 +148,14 @@ export default function Archive() {
                 <div className="ink-faint truncate text-[11px]">{fmt(ex.date)}</div>
               </div>
               {ex.in_progress ? (
-                <Chip>rendering…</Chip>
+                <span className="flex items-center gap-1.5 text-[11px] ink-muted">
+                  <CircleSpinner /> rendering
+                </span>
               ) : (
-                <>
-                  <span className="ink-faint hidden text-[11px] sm:block">{fmtBytes((ex as unknown as { size?: number }).size)}</span>
-                  <a href={`exports/${ex.id}.mp4`} download className="glass-btn-secondary px-2.5 py-1 text-xs">⭳ download</a>
-                </>
+                <a href={`/exports/${ex.id}.mp4`} download
+                  className="glass-btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs">
+                  <DownloadIcon /> Download
+                </a>
               )}
             </li>
           ))}

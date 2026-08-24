@@ -34,6 +34,9 @@
   --e1: 0 1px 2px rgba(0,0,0,0.06), 0 3px 6px rgba(0,0,0,0.08);
   --e2: 0 2px 6px rgba(0,0,0,0.08), 0 10px 24px rgba(0,0,0,0.12);
 
+  /* Header bar — subtle, not "floating card" */
+  --header-shadow: var(--e1);
+
   /* Interactive overlays — theme-aware (hover/active tints on glass) */
   --hover: rgba(0, 0, 0, 0.04);
   --active: rgba(0, 0, 0, 0.08);
@@ -62,6 +65,7 @@
     --hover: rgba(255, 255, 255, 0.07);
     --active: rgba(255, 255, 255, 0.14);
     --panel-tint: rgba(255, 255, 255, 0.06);
+    --header-shadow: var(--glass-shadow);
     --bg: #1a1a1c;
   }
 }
@@ -79,6 +83,7 @@
   --hover: rgba(255, 255, 255, 0.07);
   --active: rgba(255, 255, 255, 0.14);
   --panel-tint: rgba(255, 255, 255, 0.06);
+  --header-shadow: var(--glass-shadow);
   --bg: #1a1a1c;
 }
 :root[data-theme='light'] {
@@ -94,6 +99,7 @@
   --hover: rgba(0, 0, 0, 0.04);
   --active: rgba(0, 0, 0, 0.08);
   --panel-tint: rgba(0, 0, 0, 0.035);
+  --header-shadow: var(--e1);
   --bg: #e8eaee;
 }
 
@@ -189,3 +195,5 @@ html, body {
 @supports (padding: env(safe-area-inset-top)) {
   body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 }
+/* App header bar uses a subtle elevation in light mode */
+header.glass { box-shadow: var(--header-shadow); }

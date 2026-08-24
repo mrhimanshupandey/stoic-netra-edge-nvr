@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { frigate, type FrigateEvent } from '../lib/frigate'
 import { Modal } from '../components/Glass'
+import { DownloadIcon } from '../components/icons'
 
 export default function EventDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const [ev, setEv] = useState<FrigateEvent | null>(null)
@@ -45,7 +46,7 @@ export default function EventDetail({ id, onClose }: { id: string; onClose: () =
         </h3>
         <div className="flex-1" />
         <a href={`api/events/${id}/clip.mp4`} download={`${ev?.camera}-${id}.mp4`}
-          className="glass-btn-secondary px-2.5 py-1 text-xs" title="download clip">⭳</a>
+          className="glass-btn-secondary flex items-center px-2.5 py-1 text-xs" title="download clip"><DownloadIcon /></a>
         <button onClick={() => { if (!confirmDel) { setConfirmDel(true); window.setTimeout(() => setConfirmDel(false), 3000) } else void del() }}
           className={`px-2.5 py-1 text-xs ${confirmDel ? 'bg-[var(--danger)] text-white' : 'glass-btn-secondary'}`}>
           {confirmDel ? 'sure?' : 'delete'}
