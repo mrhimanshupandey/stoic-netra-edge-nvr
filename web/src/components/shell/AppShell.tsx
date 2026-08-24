@@ -2,6 +2,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { useFrigateAuth } from '../../lib/auth'
 import { useWsStatus } from '../../lib/ws'
+import { ThemeToggle } from '../ThemeToggle'
 
 export type Tab = 'live' | 'review' | 'events' | 'record' | 'archive' | 'settings' | 'access'
 
@@ -63,6 +64,7 @@ export function AppShell({ tab, setTab, children }: {
         <div className="flex-1" />
         <span title={`websocket: ${wsStatus}`}
           className={`hidden h-2 w-2 rounded-full sm:block ${wsStatus === 'open' ? 'bg-[var(--success)]' : wsStatus === 'connecting' ? 'bg-amber-400 animate-pulse' : 'bg-[var(--danger)]'}`} />
+        <ThemeToggle />
         <span className="text-xs ink-muted hidden sm:block">{user}</span>
         <button onClick={logout} className="glass-btn-secondary px-2.5 py-1 text-xs">Sign out</button>
       </header>
