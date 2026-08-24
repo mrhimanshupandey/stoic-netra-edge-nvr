@@ -1,8 +1,10 @@
 /** App entry: auth gate, hash-based tab routing, Phase 3 screens. */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AuthProvider, useFrigateAuth } from './lib/auth'
 import { wsStore } from './lib/ws'
 import { AppShell, type Tab } from './components/shell/AppShell'
+import { CommandPalette, usePaletteShortcut, type Command } from './components/CommandPalette'
+import { useConfig } from './hooks/useConfig'
 import { Spinner } from './components/Glass'
 import LiveGrid from './screens/LiveGrid'
 import CameraDetail from './screens/CameraDetail'
@@ -87,6 +89,8 @@ function Shell() {
   const [tab, setTab] = useState<Tab>(tabFromHash)
   const [openCam, setOpenCam] = useState<string | null>(null)
   const [openEvent, setOpenEvent] = useState<string | null>(null)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const { config } = useConfig()
 
   useEffect(() => {
     const h = () => setTab(tabFromHash())
@@ -99,26 +103,68 @@ function Shell() {
 
   function go(t: Tab) { window.location.hash = `#${t}`; setTab(t) }
 
+  // Awesome-bar commands: screens, cameras, actions
+  const commands: Command[] = useMemo(() => {
+    const cmds: Command[] = [
+      ...TABS.map((t) => ({
+        id: `tab:${t}`,
+        label: t.charAt(0).toUpperCase() + t.slice(1),
+        hint: 'screen',
+        group: 'Screens',
+        keywords: `${t} page view go to`,
+        run: () => go(t),
+      })),
+      ...Object.keys(config?.cameras ?? {}).map((cam) => ({
+        id: `cam:${cam}`,
+        label: cam.replace(/_/g, ' '),
+        hint: 'camera',
+        group: 'Live cameras',
+        keywords: `${cam} camera live view watch feed`,
+        run: () => { go('live'); setOpenCam(cam) },
+      })),
+      {
+        id: 'action:theme',
+        label: 'Toggle dark / light theme',
+        group: 'Actions',
+        keywords: 'theme dark light mode appearance',
+        run: () => document.documentElement.toggleAttribute('data-theme'),
+      },
+      {
+        id: 'action:restart',
+        label: 'Restart Frigate service',
+        group: 'Actions',
+        keywords: 'restart reboot service frigate system',
+        run: () => { go('settings'); /* Settings screen owns the confirm modal */ },
+      },
+    ]
+    return cmds
+  }, [config])
+
+  usePaletteShortcut(setPaletteOpen)
+
   return (
-    <AppShell tab={tab} setTab={go}>
-      {tab === 'live' && (
-        <>
-          <LiveGrid onOpen={setOpenCam} />
-          {openCam && <CameraDetail cam={openCam} onClose={() => setOpenCam(null)} />}
-        </>
-      )}
-      {tab === 'review' && <Review />}
-      {tab === 'events' && (
-        <>
-          <EventsFeed onOpen={setOpenEvent} />
-          {openEvent && <EventDetail id={openEvent} onClose={() => setOpenEvent(null)} />}
-        </>
-      )}
-      {tab === 'record' && <Recordings />}
-      {tab === 'archive' && <Archive />}
-      {tab === 'settings' && <Settings />}
-      {tab === 'access' && <Access />}
-    </AppShell>
+    <>
+      <AppShell tab={tab} setTab={go} onSearch={() => setPaletteOpen(true)}>
+        {tab === 'live' && (
+          <>
+            <LiveGrid onOpen={setOpenCam} />
+            {openCam && <CameraDetail cam={openCam} onClose={() => setOpenCam(null)} />}
+          </>
+        )}
+        {tab === 'review' && <Review />}
+        {tab === 'events' && (
+          <>
+            <EventsFeed onOpen={setOpenEvent} />
+            {openEvent && <EventDetail id={openEvent} onClose={() => setOpenEvent(null)} />}
+          </>
+        )}
+        {tab === 'record' && <Recordings />}
+        {tab === 'archive' && <Archive />}
+        {tab === 'settings' && <Settings />}
+        {tab === 'access' && <Access />}
+      </AppShell>
+      <CommandPalette commands={commands} open={paletteOpen} onOpenChange={setPaletteOpen} />
+    </>
   )
 }
 

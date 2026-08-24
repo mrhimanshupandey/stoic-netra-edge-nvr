@@ -38,9 +38,10 @@ function NavItem({ t, active, onClick }: { t: { label: string; icon: string }; a
   )
 }
 
-export function AppShell({ tab, setTab, children }: {
+export function AppShell({ tab, setTab, onSearch, children }: {
   tab: Tab
   setTab: (t: Tab) => void
+  onSearch?: () => void
   children: ReactNode
 }) {
   const { user, logout } = useFrigateAuth()
@@ -62,6 +63,13 @@ export function AppShell({ tab, setTab, children }: {
         <span className="text-base">◉</span>
         <h1 className="text-[15px] font-bold tracking-tight">Stoic Netra</h1>
         <div className="flex-1" />
+        {/* Awesome-bar trigger (ERPNext-style global search) */}
+        <button onClick={onSearch} title="Search (⌘K)"
+          className="glass-btn-secondary hidden items-center gap-1.5 px-2.5 py-1 text-[11px] ink-muted sm:flex">
+          <span>⌕</span>
+          <span>Search…</span>
+          <kbd className="rounded border border-black/10 px-1 text-[10px]">⌘K</kbd>
+        </button>
         <span title={`websocket: ${wsStatus}`}
           className={`hidden h-2 w-2 rounded-full sm:block ${wsStatus === 'open' ? 'bg-[var(--success)]' : wsStatus === 'connecting' ? 'bg-amber-400 animate-pulse' : 'bg-[var(--danger)]'}`} />
         <ThemeToggle />
