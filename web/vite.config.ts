@@ -1,24 +1,26 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { defineConfig, type Plugin } from 'vite'
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 
-// Phase 1 stub. The Frigate-shaped dev proxy (/api /ws /live /vod ...) arrives
-// in Phase 2; this build only has to satisfy the Dockerfile contract:
-//   npm run build  (= tsc && vite build --base=/BASE_PATH/)
-//   mv dist/BASE_PATH/monacoeditorwork/* dist/assets/
-//   rm -rf dist/BASE_PATH
-// Upstream gets that directory from vite-plugin-monaco-editor; we have no
-// monaco, so emit a placeholder worker file at the same path instead.
-const monacoPlaceholder = (): Plugin => ({
-  name: 'monacoeditorwork-placeholder',
-  apply: 'build',
-  closeBundle() {
-    const dir = 'dist/BASE_PATH/monacoeditorwork'
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(`${dir}/placeholder.js`, '// stoic-netra-edge-nvr: no monaco workers\n')
-  },
-})
+// Local Frigate runs on :15000 (host :5000 is taken by macOS AirPlay).
+const target = process.env.PROXY_TARGET || 'http://localhost:15000'
 
 export default defineConfig({
-  plugins: [react(), monacoPlaceholder()],
+  plugins: [react(), tailwindcss()],
+  server: {
+    proxy: {
+      '/api': { target, changeOrigin: true },
+      '/vod': { target, changeOrigin: true },
+      '/clips': { target, changeOrigin: true },
+      '/recordings': { target, changeOrigin: true },
+      '/exports': { target, changeOrigin: true },
+      '/live': { target, changeOrigin: true, ws: true },
+      '/ws': { target, changeOrigin: true, ws: true },
+    },
+  },
+  test: {
+    environment: 'jsdom',
+    globals: true,
+  },
 })
