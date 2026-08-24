@@ -1,4 +1,5 @@
 /** Glass UI primitives (macOS-Sequoia design system). */
+import { useEffect, useRef } from 'react'
 import type { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes } from 'react'
 
 export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -57,10 +58,34 @@ export function StatusBadge({ status }: { status: 'live' | 'loading' | 'error' }
 }
 
 export function Modal({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  // focus trap: Tab cycles inside the dialog; Esc handled by caller
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
+    const focusables = (): HTMLElement[] =>
+      Array.from(panel.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+        .filter((el) => !el.hasAttribute('disabled'))
+    const first = focusables()[0]
+    first?.focus()
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return
+      const els = focusables()
+      if (!els.length) return
+      const firstEl = els[0]
+      const lastEl = els[els.length - 1]
+      if (e.shiftKey && document.activeElement === firstEl) { e.preventDefault(); lastEl.focus() }
+      else if (!e.shiftKey && document.activeElement === lastEl) { e.preventDefault(); firstEl.focus() }
+    }
+    panel.addEventListener('keydown', h)
+    return () => panel.removeEventListener('keydown', h)
+  }, [])
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/35 backdrop-blur-sm" onClick={onClose} />
-      <div className="glass-panel relative z-10 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[var(--r-sheet)] p-4">
+      <div ref={panelRef} className="glass-panel relative z-10 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[var(--r-sheet)] p-4">
         {children}
       </div>
     </div>
