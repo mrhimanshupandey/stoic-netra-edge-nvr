@@ -105,10 +105,32 @@ export function MsePlayer({ stream }: { stream: string }) {
         }
       }
     }
+
+    // Latency control: without trimming, buffered data grows forever, playback
+    // drifts behind live and stutters. Keep a tight window at the live edge.
+    const LATENCY_S = 1.0   // target seconds behind live
+    const MAX_BACKLOG = 4   // hard trim when further than this
+
+    const latencyTimer = window.setInterval(() => {
+      if (!sb || !video.buffered.length) return
+      const edge = video.buffered.end(video.buffered.length - 1)
+      const behind = edge - video.currentTime
+      if (behind > MAX_BACKLOG) {
+        // far behind: cut everything before the near-live point
+        try { sb.remove(0, edge - LATENCY_S) } catch { /* not critical */ }
+        video.currentTime = Math.max(edge - LATENCY_S, 0)
+      } else if (behind > LATENCY_S * 2) {
+        // drifting: nudge forward to the target window
+        video.currentTime = edge - LATENCY_S
+      }
+      if (behind > 0.2 && video.paused && video.readyState >= 3) void video.play()
+    }, 2000)
+
     ms.addEventListener('sourceopen', onSourceOpen)
     stallTimer = window.setTimeout(checkStall, 3000)
 
     return () => {
+      window.clearInterval(latencyTimer)
       window.clearTimeout(stallTimer)
       ws?.close()
       URL.revokeObjectURL(url)
