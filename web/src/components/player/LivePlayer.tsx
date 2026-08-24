@@ -29,12 +29,40 @@ export function StillImage({ cam }: { cam: string }) {
 export function MsePlayer({ stream }: { stream: string }) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [error, setError] = useState(false)
+  const [remount, setRemount] = useState(0)
+
+  useEffect(() => {
+    setRemount(0)
+    setError(false)
+  }, [stream])
 
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
     let ws: WebSocket | null = null
     let sb: SourceBuffer | null = null
+    let stallTimer: number | undefined
+    let lastTime = -1
+    let lastFrames = 0
+
+    // Watchdog: if playback never starts or freezes, force a full remount.
+    const checkStall = () => {
+      if (video.currentTime > lastTime + 0.01) {
+        lastTime = video.currentTime
+      } else if (video.readyState >= 2 && video.buffered.length) {
+        // data exists but not advancing — jump to live edge and retry play
+        try {
+          video.currentTime = video.buffered.end(video.buffered.length - 1) - 0.5
+          void video.play()
+        } catch { /* will remount next tick */ }
+        if (Math.abs(video.currentTime - lastTime) < 0.01 && ++lastFrames > 3) {
+          setRemount((n) => n + 1)
+          return
+        }
+      }
+      stallTimer = window.setTimeout(checkStall, 2000)
+    }
+
     const ms = new MediaSource()
     const url = URL.createObjectURL(ms)
     video.src = url
@@ -43,11 +71,31 @@ export function MsePlayer({ stream }: { stream: string }) {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws'
       ws = new WebSocket(`${proto}://${location.host}/live/mse/api/ws?src=${stream}`)
       ws.binaryType = 'arraybuffer'
+      // go2rtc >= 1.9 requires a client handshake before it streams;
+      // older versions just push the mime type on connect.
+      ws.onopen = () => {
+        ws?.send(JSON.stringify({
+          type: 'mse',
+          mediacodecs: [
+            'avc1.640029', 'avc1.64002A', 'avc1.640033', // H.264 high
+            'avc1.42E01E', 'avc1.4D0028',                 // H.264 baseline/main
+            'mp4a.40.2',                                  // AAC-LC
+            'hvc1.1.6.L153.B0', 'hev1.1.6.L153.B0',       // HEVC (Safari)
+          ],
+        }))
+      }
       ws.onmessage = (ev) => {
         if (typeof ev.data === 'string') {
-          // go2rtc sends the mime type as its first text message
-          if (!sb && MediaSource.isTypeSupported(ev.data)) {
-            sb = ms.addSourceBuffer(ev.data as string)
+          // New protocol: {"type":"mse","value":"video/mp4; codecs=..."}
+          let mime: string | null = null
+          try {
+            const msg = JSON.parse(ev.data) as { type?: string; value?: string }
+            if (msg.type === 'mse' && msg.value) mime = msg.value
+          } catch {
+            mime = ev.data // legacy: bare mime string
+          }
+          if (mime && !sb && MediaSource.isTypeSupported(mime)) {
+            sb = ms.addSourceBuffer(mime)
             sb.mode = 'segments'
           }
           return
@@ -58,16 +106,18 @@ export function MsePlayer({ stream }: { stream: string }) {
       }
     }
     ms.addEventListener('sourceopen', onSourceOpen)
+    stallTimer = window.setTimeout(checkStall, 3000)
 
     return () => {
+      window.clearTimeout(stallTimer)
       ws?.close()
       URL.revokeObjectURL(url)
     }
-  }, [stream])
+  }, [stream, remount])
 
   if (error) return <StillImage cam={stream} />
   return (
-    <video ref={videoRef} muted autoPlay playsInline className="h-full w-full object-cover"
+    <video key={`${stream}-${remount}`} ref={videoRef} muted autoPlay playsInline className="h-full w-full object-cover"
       onError={() => setError(true)} />
   )
 }
