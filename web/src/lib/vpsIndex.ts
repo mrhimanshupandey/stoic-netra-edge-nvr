@@ -64,7 +64,7 @@ export async function fetchArchive(): Promise<ArchiveItem[]> {
 export async function fetchEnc(s3Object: string): Promise<Uint8Array> {
   const cfg = getVpsConfig()
   if (!cfg) throw new Error('VPS not configured')
-  const res = await authedFetch(cfg, `/index/s3/${s3Object}`)
+  const res = await authedFetch(cfg, `/s3/${s3Object}`)
   if (!res.ok) throw new Error(`fetch failed (${res.status})`)
   return new Uint8Array(await res.arrayBuffer())
 }

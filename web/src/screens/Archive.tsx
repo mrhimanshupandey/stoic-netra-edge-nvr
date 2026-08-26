@@ -60,7 +60,7 @@ function CloudVault() {
           <label className="flex flex-col gap-0.5 flex-1 min-w-40">
             <span className="ink-faint text-[10px] uppercase">Index URL</span>
             <Field value={form.base} onChange={(e) => setForm({ ...form, base: e.target.value })}
-              placeholder="https://…/index" />
+              placeholder="https://45.79.122.235:8010" />
           </label>
           <label className="flex flex-col gap-0.5 flex-1 min-w-32">
             <span className="ink-faint text-[10px] uppercase">Email</span>
