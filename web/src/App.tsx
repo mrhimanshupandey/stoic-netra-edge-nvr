@@ -1,5 +1,5 @@
 /** App entry: auth gate, hash-based tab routing, Phase 3 screens. */
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, useEffect, useMemo, useState } from 'react'
 import { AuthProvider, useFrigateAuth } from './lib/auth'
 import { wsStore } from './lib/ws'
 import { AppShell, type Tab } from './components/shell/AppShell'
@@ -23,7 +23,10 @@ function tabFromHash(): Tab {
   return TABS.includes(h) ? h : 'live'
 }
 
-function Login({ firstTime }: { firstTime: boolean }) {
+const ForgotPassword = lazy(() => import('./screens/PasswordReset').then(m => ({ default: m.ForgotPassword })))
+const ResetPassword = lazy(() => import('./screens/PasswordReset').then(m => ({ default: m.ResetPassword })))
+
+function Login({ firstTime, onForgot }: { firstTime: boolean; onForgot?: () => void }) {
   const { login } = useFrigateAuth()
   const [user, setUser] = useState(firstTime ? 'admin' : '')
   const [password, setPassword] = useState('')
@@ -76,6 +79,11 @@ function Login({ firstTime }: { firstTime: boolean }) {
           {busy ? '…' : firstTime ? 'Create account & sign in' : 'Sign in'}
         </button>
       </form>
+      {!firstTime && onForgot && (
+        <button onClick={onForgot} className="ink-faint text-[11px] hover:underline">
+          Forgot password?
+        </button>
+      )}
       <p className="ink-faint text-[11px]">E2E-ready NVR · runs entirely on your hardware</p>
     </div>
   )
@@ -171,7 +179,14 @@ function Shell() {
 function Gate() {
   const { authed, loading, firstTimeSetup } = useFrigateAuth()
   if (loading) return <div className="grid min-h-dvh place-items-center bg-[var(--bg)]"><Spinner /></div>
-  if (!authed) return <Login firstTime={firstTimeSetup} />
+  const [authScreen, setAuthScreen] = useState<'login' | 'forgot' | 'reset'>(() =>
+    window.location.hash.startsWith('#reset') ? 'reset' : window.location.hash === '#forgot' ? 'forgot' : 'login')
+  if (!authed && authScreen === 'forgot') return <ForgotPassword onBack={() => { setAuthScreen('login'); window.location.hash = '#login' }} />
+  if (!authed && authScreen === 'reset') {
+    const tok = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('token') ?? ''
+    return <ResetPassword token={tok} onDone={() => { setAuthScreen('login'); window.location.hash = '#login' }} />
+  }
+  if (!authed) return <Login firstTime={firstTimeSetup} onForgot={() => { setAuthScreen('forgot'); window.location.hash = '#forgot' }} />
   return <Shell />
 }
 
