@@ -24,8 +24,11 @@ export default defineConfig({
       '/live': { target, changeOrigin: true, ws: true },
       '/ws': { target, changeOrigin: true, ws: true },
       // remote mode → index (strip /index prefix) and gate (keep /s/<site>/...)
+      // NOTE: '/s' must be a regex anchored to /s/<site>/ so Vite's own
+      // /src/* module requests are NOT proxied to the gate (plain '/s'
+      // prefix also matches '/src/...' and returns gate 404 JSON).
       '/index': { target: indexTarget, changeOrigin: true, ws: true, rewrite: (p) => p.replace(/^\/index/, '') },
-      '/s': { target: gateTarget, changeOrigin: true, ws: true },
+      '^/s/[^/]+/': { target: gateTarget, changeOrigin: true, ws: true },
     },
   },
   test: {
