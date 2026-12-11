@@ -36,3 +36,7 @@ web/node_modules/
 web/dist/
 # Phase-1 build assets vendored locally (see UPSTREAM.md deviation note)
 docker/main/_local_assets/
+
+# TS build info
+web/tsconfig.tsbuildinfo
+*.tsbuildinfo
