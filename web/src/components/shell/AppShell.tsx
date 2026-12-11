@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useFrigateAuth } from '../../lib/session'
 import { useWsStatus } from '../../lib/ws'
 import { ThemeToggle } from '../ThemeToggle'
+import { SiteHealthStrip } from './SiteHealthStrip'
 
 export type Tab = 'live' | 'review' | 'events' | 'record' | 'archive' | 'settings' | 'access'
 
@@ -93,6 +94,9 @@ export function AppShell({ tab, setTab, onSearch, children }: {
         <span className="text-xs ink-muted hidden sm:block">{user}</span>
         <button onClick={logout} className="glass-btn-secondary px-2.5 py-1 text-xs">Sign out</button>
       </header>
+
+      {/* S5 per-site health strip — remote mode only (component guards). */}
+      <SiteHealthStrip />
 
       <div className="flex min-h-0 flex-1">
         {/* desktop sidebar — hidden on mobile; bottom bar takes over */}

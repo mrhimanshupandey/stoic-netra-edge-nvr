@@ -162,6 +162,17 @@ export function boxUrlFor(mode: Mode, path: string): string {
   return `${envGateBase()}/s/${encodeURIComponent(mode.siteId)}/${p}`
 }
 
+/**
+ * Box URL pinned to an explicit site (S5) — for cross-site item
+ * thumbnails/media, where the ITEM's site may differ from the current
+ * site context. Remote: gate prefix for `siteId`. Local: same box URL
+ * (single box; siteId ignored).
+ */
+export function boxUrlForSite(mode: Mode, siteId: string, path: string): string {
+  if (mode.kind === 'remote' && siteId) return boxUrlFor({ ...mode, siteId }, path)
+  return boxUrlFor(mode, path)
+}
+
 export function wsUrlFor(mode: Mode, path: string, loc?: { protocol: string; host: string }): string {
   const proto = (loc?.protocol ?? (typeof window !== 'undefined' ? window.location.protocol : 'http:')) === 'https:' ? 'wss' : 'ws'
   const host = loc?.host ?? (typeof window !== 'undefined' ? window.location.host : '')
@@ -186,6 +197,8 @@ export function indexUrlFor(mode: Mode, path: string): string {
 
 /** Current-mode URL builders used by screens/api/ws. */
 export const boxUrl = (path: string): string => boxUrlFor(current, path)
+/** Current-mode box URL for an explicit (item) site — S5 cross-site media. */
+export const siteBoxUrl = (siteId: string, path: string): string => boxUrlForSite(current, siteId, path)
 export const wsUrl = (path: string): string => wsUrlFor(current, path)
 export const indexUrl = (path: string): string => indexUrlFor(current, path)
 
