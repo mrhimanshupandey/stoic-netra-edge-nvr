@@ -71,6 +71,9 @@ export interface PersistedSession {
   indexBase: string
   sites: { site_id: string; name: string; role: string }[]
   siteId: string
+  /** S4: last-known TOTP enrollment for this account (non-sensitive flag
+   *  only — never a secret/code). Undefined = unknown (pre-S4 session). */
+  tfaEnabled?: boolean
 }
 
 export function loadPersistedSession(): PersistedSession | null {

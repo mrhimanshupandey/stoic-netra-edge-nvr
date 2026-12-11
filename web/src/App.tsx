@@ -1,6 +1,6 @@
 /** App entry: auth gate, hash-based tab routing, Phase 3 screens. */
-import { lazy, useEffect, useMemo, useState } from 'react'
-import { SessionProvider, useSession } from './lib/session'
+import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { SessionProvider, TfaError, useSession } from './lib/session'
 import { boxUrl } from './lib/transport'
 import { wsStore } from './lib/ws'
 import { AppShell, type Tab } from './components/shell/AppShell'
@@ -28,7 +28,7 @@ const ForgotPassword = lazy(() => import('./screens/PasswordReset').then(m => ({
 const ResetPassword = lazy(() => import('./screens/PasswordReset').then(m => ({ default: m.ResetPassword })))
 
 function Login({ firstTime, onForgot }: { firstTime: boolean; onForgot?: () => void }) {
-  const { loginLocal, loginRemote, modePreference, expiredMsg } = useSession()
+  const { loginLocal, loginRemote, modePreference, expiredMsg, tfaRequired, tfaAttemptsLeft, verifyTfa, recoverWithCode, cancelTfa } = useSession()
   const [tab, setTab] = useState<'remote' | 'local'>(() =>
     firstTime ? 'local' : modePreference ?? (expiredMsg || window.location.hostname === 'app.stoicdnc.in' ? 'remote' : 'local'))
   const [user, setUser] = useState(firstTime ? 'admin' : '')
@@ -37,6 +37,50 @@ function Login({ firstTime, onForgot }: { firstTime: boolean; onForgot?: () => v
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // S4 step 2 (remote TFA): 6-digit TOTP (auto-submit at 6) or a recovery code.
+  const [tfaCode, setTfaCode] = useState('')
+  const [useRecovery, setUseRecovery] = useState(false)
+  const [recoveryCode, setRecoveryCode] = useState('')
+  const [tfaError, setTfaError] = useState('')
+  const submittingRef = useRef(false)
+
+  const step2 = tfaRequired && tab === 'remote' && !firstTime
+
+  async function submitTfa(e?: React.FormEvent, codeOverride?: string) {
+    e?.preventDefault()
+    if (submittingRef.current) return
+    const code = codeOverride !== undefined ? codeOverride : useRecovery ? recoveryCode.trim() : tfaCode.trim()
+    if (!code) return
+    submittingRef.current = true
+    setTfaError('')
+    setBusy(true)
+    try {
+      if (useRecovery) await recoverWithCode(email, code)
+      else await verifyTfa(code)
+      window.location.hash = '#live'
+    } catch (err) {
+      if (err instanceof TfaError && err.detail === 'invalid_code') {
+        // Stay on step 2; session keeps the temp token for another try.
+        setTfaError(err.attemptsLeft !== undefined ? `${err.message} — ${err.attemptsLeft} attempt${err.attemptsLeft === 1 ? '' : 's'} left` : err.message)
+        if (!useRecovery) setTfaCode('')
+      } else {
+        // Expired/burned temp (session already cleared it + set expiredMsg):
+        // step 2 unmounts and step 1 shows the Session-expired message.
+        setTfaError('')
+        setTfaCode(''); setRecoveryCode(''); setUseRecovery(false)
+      }
+    } finally {
+      submittingRef.current = false
+      setBusy(false)
+    }
+  }
+
+  function onTfaCodeChange(v: string) {
+    if (useRecovery) { setRecoveryCode(v); return }
+    const digits = v.replace(/\D/g, '').slice(0, 6)
+    setTfaCode(digits)
+    if (digits.length === 6) void submitTfa(undefined, digits)
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -45,7 +89,9 @@ function Login({ firstTime, onForgot }: { firstTime: boolean; onForgot?: () => v
     setBusy(true)
     try {
       if (tab === 'remote') {
-        await loginRemote(email, password)
+        const r = await loginRemote(email, password)
+        setPassword('')
+        if (r.tfaRequired) return // step-2 screen (session.tfaRequired) takes over
       } else {
         if (firstTime) {
           const res = await fetch(boxUrl('api/users'), {
@@ -72,7 +118,7 @@ function Login({ firstTime, onForgot }: { firstTime: boolean; onForgot?: () => v
         <h1 className="mt-1 text-xl font-bold tracking-tight">Stoic Netra</h1>
         <p className="ink-faint text-[12px]">{firstTime ? 'Create the admin account to begin' : 'Private camera access'}</p>
       </div>
-      {!firstTime && (
+      {!firstTime && !step2 && (
         <div className="flex rounded-full bg-black/5 dark:bg-white/10 p-1" role="tablist" aria-label="Sign-in mode">
           {(['remote', 'local'] as const).map((m) => (
             <button key={m} type="button" role="tab" aria-selected={tab === m}
@@ -83,27 +129,64 @@ function Login({ firstTime, onForgot }: { firstTime: boolean; onForgot?: () => v
           ))}
         </div>
       )}
-      <form onSubmit={submit} className="glass-panel w-full max-w-xs space-y-3 rounded-[var(--r-sheet)] p-4">
-        {tab === 'local' ? (
-          <Field2 type="text" placeholder="username" value={user} onChange={(e) => setUser(e.target.value)}
-            disabled={firstTime} autoComplete="username" required />
-        ) : (
-          <Field2 type="email" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email" required />
-        )}
-        <Field2 type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)}
-          autoComplete={firstTime ? 'new-password' : 'current-password'} required />
-        {firstTime && tab === 'local' && (
-          <Field2 type="password" placeholder="confirm password" value={confirm}
-            onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
-        )}
-        {(error || expiredMsg) && <p className="text-center text-[12px] text-[var(--danger)]">{error || expiredMsg}</p>}
-        <button type="submit" disabled={busy}
-          className="glass-btn w-full py-1.5 text-[12px] font-medium">
-          {busy ? '…' : firstTime ? 'Create account & sign in' : tab === 'remote' ? 'Sign in to Stoic cloud' : 'Sign in'}
-        </button>
-      </form>
-      {!firstTime && onForgot && (
+      {step2 ? (
+        <form onSubmit={submitTfa} className="glass-panel w-full max-w-xs space-y-3 rounded-[var(--r-sheet)] p-4">
+          <p className="text-center text-[13px] font-semibold">Two-factor check</p>
+          <p className="ink-faint text-center text-[12px]">
+            Enter the 6-digit code from your authenticator app for {email}.
+            It expires in 5 minutes.
+          </p>
+          {useRecovery ? (
+            <Field2 type="text" placeholder="recovery code" value={recoveryCode}
+              onChange={(e) => setRecoveryCode(e.target.value)} autoComplete="off"
+              autoFocus aria-label="Recovery code" required />
+          ) : (
+            <Field2 type="text" placeholder="123456" value={tfaCode}
+              onChange={(e) => onTfaCodeChange(e.target.value)} autoComplete="one-time-code"
+              inputMode="numeric" maxLength={6} autoFocus aria-label="6-digit code"
+              className="text-center tracking-[0.3em]" required />
+          )}
+          {(tfaError || (tfaAttemptsLeft !== undefined && !tfaError)) && (
+            <p className="text-center text-[12px] text-[var(--danger)]">
+              {tfaError || `${tfaAttemptsLeft} attempt${tfaAttemptsLeft === 1 ? '' : 's'} left`}
+            </p>
+          )}
+          <button type="submit" disabled={busy || (!useRecovery && tfaCode.length !== 6) || (useRecovery && !recoveryCode.trim())}
+            className="glass-btn w-full py-1.5 text-[12px] font-medium">
+            {busy ? '…' : 'Verify'}
+          </button>
+          <button type="button" className="ink-faint w-full text-center text-[11px] hover:underline"
+            onClick={() => { setUseRecovery((v) => !v); setTfaError(''); setTfaCode('') }}>
+            {useRecovery ? 'Use an authenticator code instead' : 'Use a recovery code instead'}
+          </button>
+          <button type="button" className="ink-faint w-full text-center text-[11px] hover:underline"
+            onClick={() => { cancelTfa(); setTfaCode(''); setRecoveryCode(''); setTfaError('') }}>
+            ← Back to sign-in
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={submit} className="glass-panel w-full max-w-xs space-y-3 rounded-[var(--r-sheet)] p-4">
+          {tab === 'local' ? (
+            <Field2 type="text" placeholder="username" value={user} onChange={(e) => setUser(e.target.value)}
+              disabled={firstTime} autoComplete="username" required />
+          ) : (
+            <Field2 type="email" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email" required />
+          )}
+          <Field2 type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)}
+            autoComplete={firstTime ? 'new-password' : 'current-password'} required />
+          {firstTime && tab === 'local' && (
+            <Field2 type="password" placeholder="confirm password" value={confirm}
+              onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
+          )}
+          {(error || expiredMsg) && <p className="text-center text-[12px] text-[var(--danger)]">{error || expiredMsg}</p>}
+          <button type="submit" disabled={busy}
+            className="glass-btn w-full py-1.5 text-[12px] font-medium">
+            {busy ? '…' : firstTime ? 'Create account & sign in' : tab === 'remote' ? 'Sign in to Stoic cloud' : 'Sign in'}
+          </button>
+        </form>
+      )}
+      {!firstTime && !step2 && onForgot && (
         <button onClick={onForgot} className="ink-faint text-[11px] hover:underline">
           Forgot password?
         </button>

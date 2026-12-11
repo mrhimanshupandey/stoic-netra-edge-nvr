@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { SessionProvider, useSession } from './session'
+import { SessionProvider, TfaError, useSession } from './session'
 import { setMode } from './transport'
 import { api } from './api'
 
@@ -178,5 +178,202 @@ describe('session provider', () => {
     for (let i = 0; i < localStorage.length; i++) {
       expect(localStorage.getItem(localStorage.key(i)!)).not.toContain('old-pw')
     }
+  })
+})
+
+const TFA_LOGIN = { tfa_required: true, temp_token: 'temp-token-xyz', expires_in: 300 }
+const BOOT = {
+  '/api/auth/first_time_login': { status: 200, body: { admin_first_time_login: false } },
+  '/api/profile': { status: 401, body: {} },
+} as const
+
+function allStorageValues(): string {
+  let out = ''
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (k) out += `${k}=${localStorage.getItem(k) ?? ''}\n`
+  }
+  return out
+}
+
+describe('session TFA (S4)', () => {
+  it('loginRemote tfa_required: not authed, temp token in memory ONLY (never localStorage/cookie)', async () => {
+    stubFetch({ ...BOOT, '/auth/login': { status: 200, body: TFA_LOGIN } })
+    const { result } = renderHook(() => useSession(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    let r: { tfaRequired: boolean } | undefined
+    await act(async () => { r = await result.current.loginRemote('demo@stoic.test', 'pw') })
+
+    expect(r).toEqual({ tfaRequired: true })
+    expect(result.current.tfaRequired).toBe(true)
+    expect(result.current.authed).toBe(false)
+    expect(result.current.mode).not.toBe('remote')
+    expect(localStorage.getItem('netra.session.v1')).toBeNull()
+    expect(allStorageValues()).not.toContain('temp-token-xyz')
+    expect(allStorageValues()).not.toContain('temp') // spec assertion: no "temp" anywhere persisted
+    expect(document.cookie).not.toContain('temp-token-xyz')
+  })
+
+  it('verifyTfa success exchanges temp for full token; temp cleared afterwards', async () => {
+    const f = stubFetch({
+      ...BOOT,
+      '/auth/login': { status: 200, body: TFA_LOGIN },
+      '/auth/tfa/verify': { status: 200, body: LOGIN_OK },
+    })
+    const { result } = renderHook(() => useSession(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.loginRemote('demo@stoic.test', 'pw') })
+    await act(async () => { await result.current.verifyTfa('123456') })
+
+    const call = f.mock.calls.find(([u]) => String(u).includes('/auth/tfa/verify'))!
+    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ temp_token: 'temp-token-xyz', code: '123456' })
+    expect(result.current.authed).toBe(true)
+    expect(result.current.tfaRequired).toBe(false)
+    expect(result.current.tfaEnabled).toBe(true)
+    expect(localStorage.getItem('netra.session.v1')).toContain('jwt-abc')
+    expect(allStorageValues()).not.toContain('temp-token-xyz')
+    // temp consumed: a second verify fails locally without a network call
+    const before = f.mock.calls.length
+    await expect(result.current.verifyTfa('123456')).rejects.toMatchObject({ detail: 'invalid_token' })
+    expect(f.mock.calls.length).toBe(before)
+  })
+
+  it('verifyTfa wrong code: TfaError with attempts_left, stays on step 2, temp kept', async () => {
+    stubFetch({
+      ...BOOT,
+      '/auth/login': { status: 200, body: TFA_LOGIN },
+      '/auth/tfa/verify': { status: 401, body: { detail: 'invalid_code', attempts_left: 3 } },
+    })
+    const { result } = renderHook(() => useSession(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.loginRemote('demo@stoic.test', 'pw') })
+
+    let caught: unknown
+    await act(async () => { await result.current.verifyTfa('000000').catch((e) => { caught = e }) })
+    expect(caught).toBeInstanceOf(TfaError)
+    expect((caught as TfaError).detail).toBe('invalid_code')
+    expect((caught as TfaError).attemptsLeft).toBe(3)
+    expect(result.current.tfaAttemptsLeft).toBe(3)
+    expect(result.current.tfaRequired).toBe(true) // still step 2, temp retained for retry
+    expect(result.current.authed).toBe(false)
+    expect(allStorageValues()).not.toContain('temp')
+  })
+
+  it('verifyTfa expired temp (invalid_token): back to step 1 with Session expired', async () => {
+    stubFetch({
+      ...BOOT,
+      '/auth/login': { status: 200, body: TFA_LOGIN },
+      '/auth/tfa/verify': { status: 401, body: { detail: 'invalid_token' } },
+    })
+    const { result } = renderHook(() => useSession(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.loginRemote('demo@stoic.test', 'pw') })
+    await act(async () => { await expect(result.current.verifyTfa('123456')).rejects.toMatchObject({ detail: 'invalid_token' }) })
+    expect(result.current.tfaRequired).toBe(false)
+    expect(result.current.authed).toBe(false)
+    expect(result.current.expiredMsg).toMatch(/Session expired/)
+  })
+
+  it('verifyTfa 429 too_many_attempts: pending cleared, distinct expired message', async () => {
+    stubFetch({
+      ...BOOT,
+      '/auth/login': { status: 200, body: TFA_LOGIN },
+      '/auth/tfa/verify': { status: 429, body: { detail: 'too_many_attempts' } },
+    })
+    const { result } = renderHook(() => useSession(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.loginRemote('demo@stoic.test', 'pw') })
+    await act(async () => { await expect(result.current.verifyTfa('123456')).rejects.toMatchObject({ detail: 'too_many_attempts' }) })
+    expect(result.current.tfaRequired).toBe(false)
+    expect(result.current.expiredMsg).toMatch(/Too many attempts/)
+  })
+
+  it('recoverWithCode: full token on success, generic error on failure', async () => {
+    const f = stubFetch({
+      ...BOOT,
+      '/auth/login': { status: 200, body: TFA_LOGIN },
+      '/auth/tfa/recover': { status: 200, body: LOGIN_OK },
+    })
+    const { result } = renderHook(() => useSession(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.loginRemote('demo@stoic.test', 'pw') })
+    await act(async () => { await result.current.recoverWithCode('demo@stoic.test', 'ABCD-EFGH') })
+    const call = f.mock.calls.find(([u]) => String(u).includes('/auth/tfa/recover'))!
+    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ email: 'demo@stoic.test', recovery_code: 'ABCD-EFGH' })
+    expect(result.current.authed).toBe(true)
+    expect(result.current.tfaEnabled).toBe(true)
+    expect(localStorage.getItem('netra.session.v1')).toContain('jwt-abc')
+    expect(allStorageValues()).not.toContain('temp')
+  })
+
+  it('recoverWithCode invalid code rejects generically and does not authed', async () => {
+    stubFetch({
+      ...BOOT,
+      '/auth/login': { status: 200, body: TFA_LOGIN },
+      '/auth/tfa/recover': { status: 401, body: { detail: 'invalid_code' } },
+    })
+    const { result } = renderHook(() => useSession(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await expect(result.current.recoverWithCode('demo@stoic.test', 'WRONG123')).rejects.toThrow(/Invalid recovery code/)
+    expect(result.current.authed).toBe(false)
+    expect(localStorage.getItem('netra.session.v1')).toBeNull()
+  })
+
+  it('setup/enable/disable use the full JWT; enable returns codes once and flips known state', async () => {
+    const f = stubFetch({
+      ...BOOT,
+      '/auth/login': { status: 200, body: LOGIN_OK },
+      '/auth/tfa/setup': { status: 200, body: { secret: 'JBSWY3DPEHPK3PXP', otpauth_url: 'otpauth://totp/x' } },
+      '/auth/tfa/enable': { status: 200, body: { ok: true, recovery_codes: ['AAAA1111', 'BBBB2222'], warning: 'Save these now — shown once' } },
+      '/auth/tfa/disable': { status: 200, body: { ok: true } },
+    })
+    const { result } = renderHook(() => useSession(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.loginRemote('demo@stoic.test', 'pw') })
+    expect(result.current.tfaEnabled).toBe(false) // legacy login => known off
+
+    let setup: { secret: string; otpauth_url: string } | undefined
+    await act(async () => { setup = await result.current.setupTfa() })
+    expect(setup).toEqual({ secret: 'JBSWY3DPEHPK3PXP', otpauth_url: 'otpauth://totp/x' })
+
+    let enabled: { ok: boolean; recovery_codes: string[]; warning?: string } | undefined
+    await act(async () => { enabled = await result.current.enableTfa('123456') })
+    expect(enabled?.recovery_codes).toHaveLength(2)
+    expect(result.current.tfaEnabled).toBe(true)
+    expect(localStorage.getItem('netra.session.v1')).toContain('"tfaEnabled":true')
+
+    await act(async () => { await result.current.disableTfa('123456') })
+    expect(result.current.tfaEnabled).toBe(false)
+    expect(localStorage.getItem('netra.session.v1')).toContain('"tfaEnabled":false')
+
+    for (const path of ['/auth/tfa/setup', '/auth/tfa/enable', '/auth/tfa/disable']) {
+      const call = f.mock.calls.find(([u]) => String(u).includes(path))!
+      expect((call[1] as RequestInit).headers).toMatchObject({ Authorization: 'Bearer jwt-abc' })
+    }
+  })
+
+  it('setupTfa 409 already_enabled marks known state on and throws TfaError 409', async () => {
+    stubFetch({
+      ...BOOT,
+      '/auth/login': { status: 200, body: LOGIN_OK },
+      '/auth/tfa/setup': { status: 409, body: { detail: 'already_enabled_use_rotate' } },
+    })
+    const { result } = renderHook(() => useSession(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.loginRemote('demo@stoic.test', 'pw') })
+    await act(async () => { await expect(result.current.setupTfa()).rejects.toMatchObject({ status: 409, detail: 'already_enabled_use_rotate' }) })
+    expect(result.current.tfaEnabled).toBe(true)
+  })
+
+  it('cancelTfa drops the pending temp token (step 2 -> step 1)', async () => {
+    stubFetch({ ...BOOT, '/auth/login': { status: 200, body: TFA_LOGIN } })
+    const { result } = renderHook(() => useSession(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.loginRemote('demo@stoic.test', 'pw') })
+    expect(result.current.tfaRequired).toBe(true)
+    act(() => { result.current.cancelTfa() })
+    expect(result.current.tfaRequired).toBe(false)
+    await expect(result.current.verifyTfa('123456')).rejects.toMatchObject({ detail: 'invalid_token' })
   })
 })
