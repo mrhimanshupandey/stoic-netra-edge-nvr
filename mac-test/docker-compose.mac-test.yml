@@ -1,0 +1,27 @@
+# MacBook webcam test stack — Edge NVR + mqtt + mediamtx (RTSP ingest)
+# Isolated from the production config (see config/config.yml here).
+services:
+  mqtt:
+    image: eclipse-mosquitto:2
+    command: mosquitto -c /mosquitto-no-auth.conf
+  mediamtx:
+    image: bluenviron/mediamtx:1
+    ports:
+      - "127.0.0.1:8554:8554"
+      - "127.0.0.1:1935:1935"
+  frigate:
+    image: stoic-netra-edge:dev
+    restart: "no"
+    shm_size: 512mb
+    depends_on:
+      - mqtt
+    ports:
+      # Bound to the Mac Tailscale IP so the mlops gate (VPS) can proxy to it.
+      - "100.101.211.65:15000:5000"
+      - "100.101.211.65:8971:8971"
+      - "100.101.211.65:1984:1984"
+    volumes:
+      - ./config:/config
+      - ./media:/media/frigate
+    environment:
+      CONFIG_FILE: /config/config.yml

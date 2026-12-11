@@ -1,0 +1,42 @@
+# MacBook webcam TEST config — isolated, does not touch config/config.yml
+mqtt:
+  enabled: true
+  host: mqtt
+detectors:
+  cpu0:
+    type: cpu
+go2rtc:
+  streams:
+    macbook_cam:
+      - rtsp://host.docker.internal:8554/macbook_cam#tcp
+cameras:
+  macbook_cam:
+    ffmpeg:
+      output_args:
+        detect: -f rawvideo -pix_fmt yuv420p -an
+        record: preset-record-generic-audio-aac
+      inputs:
+        - path: rtsp://host.docker.internal:8554/macbook_cam
+          input_args: >-
+            -fflags +genpts
+            -rtsp_transport tcp
+            -analyzeduration 5000000
+            -probesize 5000000
+          roles:
+            - detect
+            - record
+    detect:
+      width: 1280
+      height: 720
+      fps: 5
+      enabled: true
+    record:
+      enabled: true
+      continuous:
+        days: 1
+    snapshots:
+      enabled: true
+    live:
+      streams:
+        macbook_cam: macbook_cam
+version: 0.18-0

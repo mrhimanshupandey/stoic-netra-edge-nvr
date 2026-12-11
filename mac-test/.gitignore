@@ -1,0 +1,6 @@
+# local test artifacts — never commit
+.nvr_creds
+.uploader_state.json
+media/
+config/frigate.db*
+config/*.db*

@@ -40,3 +40,8 @@ docker/main/_local_assets/
 # TS build info
 web/tsconfig.tsbuildinfo
 *.tsbuildinfo
+
+# mac test local artifacts
+mac-test/.nvr_creds
+mac-test/.uploader_state.json
+mac-test/media/
