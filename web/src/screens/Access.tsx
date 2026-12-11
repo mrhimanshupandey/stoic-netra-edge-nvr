@@ -1,11 +1,11 @@
 /** Access — user management (admin) + push notification status. */
 import { useEffect, useState } from 'react'
 import { frigate } from '../lib/frigate'
-import { useFrigateAuth } from '../lib/auth'
+import { useFrigateAuth } from '../lib/session'
 import { Spinner, EmptyState, Field, Button, SecondaryButton } from '../components/Glass'
 
 export default function Access() {
-  const { role, user: me } = useFrigateAuth()
+  const { role, user: me, mode, modePreference, setModePreference } = useFrigateAuth()
   const [users, setUsers] = useState<{ username: string; role: string }[]>([])
   const [loading, setLoading] = useState(true)
   const [newUser, setNewUser] = useState('')
@@ -69,6 +69,24 @@ export default function Access() {
           {msg && <p className={`mt-2 text-[12px] ${msg.ok ? 'text-[var(--success)]' : 'text-[var(--danger)]'}`}>{msg.text}</p>}
         </section>
       )}
+
+
+      <section className="glass-panel rounded-[var(--r-sheet)] p-3.5">
+        <p className="mb-1 text-[13px] font-semibold">Connection</p>
+        <p className="ink-faint mb-2 text-[11px]">
+          Currently: <b>{mode === 'remote' ? 'Stoic cloud' : 'This box'}</b>.
+          Preference applies at sign-in — sign out to switch.
+        </p>
+        <div className="flex gap-2">
+          {(['remote', 'local'] as const).map((m) => (
+            <button key={m} onClick={() => setModePreference(m)}
+              aria-pressed={modePreference === m}
+              className={`rounded-[var(--r-pill)] px-3 py-1 text-[11px] font-medium ${modePreference === m ? 'bg-[var(--active)] text-[var(--accent-ink)]' : 'ink-muted hover:bg-[var(--hover)]'}`}>
+              {m === 'remote' ? '☁ Sign in to Stoic cloud' : '◉ This box'}
+            </button>
+          ))}
+        </div>
+      </section>
 
       {!isAdmin && <EmptyState title="Viewer account" hint="Only admins can manage users." />}
     </div>

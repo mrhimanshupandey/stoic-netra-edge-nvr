@@ -1,5 +1,6 @@
 /** Per-camera health: polls /api/stats, exposes fps + online state. */
 import { useEffect, useState } from 'react'
+import { frigate } from '../lib/frigate'
 
 export interface CamHealth {
   fps: number
@@ -19,9 +20,7 @@ let pollers = 0
 
 async function pollOnce() {
   try {
-    const res = await fetch('/api/stats')
-    if (!res.ok) throw new Error(String(res.status))
-    const s = (await res.json()) as {
+    const s = await frigate.stats() as {
       cameras?: Record<string, { camera_fps?: number }>
     }
     const now = Date.now()
@@ -62,6 +61,12 @@ function subscribe(fn: () => void) {
     pollers--
     if (pollers === 0 && poller) { window.clearInterval(poller); poller = undefined }
   }
+}
+
+/** Drop cached health (site switch — cam names may collide across sites). */
+export function resetCamHealth() {
+  cache.clear()
+  emit()
 }
 
 export function useCamHealth(cam: string): CamHealth | null {

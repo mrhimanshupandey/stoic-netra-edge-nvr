@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Modal, Chip } from '../components/Glass'
 import { MsePlayer, StillImage, liveStreamFor } from '../components/player/LivePlayer'
 import { useConfig } from '../hooks/useConfig'
+import { boxUrl } from '../lib/transport'
 
 type Mode = 'live' | 'snapshot'
 
@@ -26,7 +27,7 @@ export default function CameraDetail({ cam, onClose }: { cam: string; onClose: (
         <div className="flex-1" />
         <Chip active={mode === 'live'} onClick={() => setMode('live')}>Live</Chip>
         <Chip active={mode === 'snapshot'} onClick={() => setMode('snapshot')}>Snapshot</Chip>
-        <a href={`/api/${cam}/latest.jpg`} download={`${cam}.jpg`} className="glass-btn-secondary px-2.5 py-1 text-xs">⭳ jpg</a>
+        <a href={boxUrl(`api/${cam}/latest.jpg`)} download={`${cam}.jpg`} className="glass-btn-secondary px-2.5 py-1 text-xs">⭳ jpg</a>
         <button onClick={onClose} className="glass-btn-secondary px-2.5 py-1 text-xs" aria-label="Close">✕</button>
       </div>
 

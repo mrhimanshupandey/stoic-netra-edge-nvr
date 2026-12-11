@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { frigate, type ReviewItem } from '../lib/frigate'
 import { Chip, Spinner } from '../components/Glass'
+import { boxUrl } from '../lib/transport'
 
 const SEVS = ['all', 'alert', 'detection', 'significant_motion'] as const
 type Sev = (typeof SEVS)[number]
@@ -76,8 +77,8 @@ export default function Review({ onOpenEvent }: { onOpenEvent?: () => void }) {
 
   const thumbFor = (it: ReviewItem) => {
     // API returns /media/frigate/clips/...; nginx serves that tree at /clips/
-    if (it.thumb_path) return it.thumb_path.replace(/^\/media\/frigate/, '')
-    return `api/${it.camera}/latest.jpg`
+    if (it.thumb_path) return boxUrl(it.thumb_path.replace(/^\/media\/frigate/, ''))
+    return boxUrl(`api/${it.camera}/latest.jpg`)
   }
 
   // group this page's items into "newer than X" buckets for scannability

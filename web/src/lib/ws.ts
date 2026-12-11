@@ -1,5 +1,8 @@
-/** WebSocket store: single /ws connection, exponential backoff, topic fanout. */
+/** WebSocket store: single /ws connection, exponential backoff, topic fanout.
+ *  URL via transport.wsUrl — local `ws://host/ws`, remote
+ *  `ws://host/s/<site_id>/ws` (gate; cookie-auth, no Bearer possible). */
 import { useSyncExternalStore } from 'react'
+import { wsUrl } from './transport'
 
 type Payload = unknown
 type Handler = (payload: Payload) => void
@@ -18,9 +21,7 @@ class WsStore {
     if (this.ws) return
     this.closed = false
     this.setStatus('connecting')
-    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
-    const host = window.location.host
-    const ws = new WebSocket(`${proto}://${host}/ws`)
+    const ws = new WebSocket(wsUrl('/ws'))
     this.ws = ws
 
     ws.onopen = () => {
@@ -51,6 +52,13 @@ class WsStore {
     this.closed = true
     this.ws?.close()
     this.ws = null
+  }
+
+  /** Site switch: drop the old site's cached payloads, reconnect at new prefix. */
+  reconnect() {
+    this.lastPayload = {}
+    this.disconnect()
+    this.connect()
   }
 
   private setStatus(s: WsStore['status']) {

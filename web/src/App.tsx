@@ -1,6 +1,7 @@
 /** App entry: auth gate, hash-based tab routing, Phase 3 screens. */
 import { lazy, useEffect, useMemo, useState } from 'react'
-import { AuthProvider, useFrigateAuth } from './lib/auth'
+import { SessionProvider, useSession } from './lib/session'
+import { boxUrl } from './lib/transport'
 import { wsStore } from './lib/ws'
 import { AppShell, type Tab } from './components/shell/AppShell'
 import { CommandPalette, usePaletteShortcut, type Command } from './components/CommandPalette'
@@ -27,8 +28,11 @@ const ForgotPassword = lazy(() => import('./screens/PasswordReset').then(m => ({
 const ResetPassword = lazy(() => import('./screens/PasswordReset').then(m => ({ default: m.ResetPassword })))
 
 function Login({ firstTime, onForgot }: { firstTime: boolean; onForgot?: () => void }) {
-  const { login } = useFrigateAuth()
+  const { loginLocal, loginRemote, modePreference, expiredMsg } = useSession()
+  const [tab, setTab] = useState<'remote' | 'local'>(() =>
+    firstTime ? 'local' : modePreference ?? (expiredMsg || window.location.hostname === 'app.stoicdnc.in' ? 'remote' : 'local'))
   const [user, setUser] = useState(firstTime ? 'admin' : '')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
@@ -37,18 +41,22 @@ function Login({ firstTime, onForgot }: { firstTime: boolean; onForgot?: () => v
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
-    if (firstTime && password !== confirm) { setError('Passwords do not match'); return }
+    if (tab === 'local' && firstTime && password !== confirm) { setError('Passwords do not match'); return }
     setBusy(true)
     try {
-      if (firstTime) {
-        const res = await fetch('/api/users', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '1' },
-          body: JSON.stringify({ username: user, password, role: 'admin' }),
-        })
-        if (!res.ok && res.status !== 409) throw new Error(`setup failed (${res.status})`)
+      if (tab === 'remote') {
+        await loginRemote(email, password)
+      } else {
+        if (firstTime) {
+          const res = await fetch(boxUrl('api/users'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '1' },
+            body: JSON.stringify({ username: user, password, role: 'admin' }),
+          })
+          if (!res.ok && res.status !== 409) throw new Error(`setup failed (${res.status})`)
+        }
+        await loginLocal(user, password)
       }
-      await login(user, password)
       window.location.hash = '#live'
     } catch (err) {
       setError(err instanceof Error ? err.message : 'login failed')
@@ -64,19 +72,35 @@ function Login({ firstTime, onForgot }: { firstTime: boolean; onForgot?: () => v
         <h1 className="mt-1 text-xl font-bold tracking-tight">Stoic Netra</h1>
         <p className="ink-faint text-[12px]">{firstTime ? 'Create the admin account to begin' : 'Private camera access'}</p>
       </div>
+      {!firstTime && (
+        <div className="flex rounded-full bg-black/5 dark:bg-white/10 p-1" role="tablist" aria-label="Sign-in mode">
+          {(['remote', 'local'] as const).map((m) => (
+            <button key={m} type="button" role="tab" aria-selected={tab === m}
+              onClick={() => { setTab(m); setError('') }}
+              className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${tab === m ? 'bg-white dark:bg-white/20 shadow-sm' : 'ink-muted'}`}>
+              {m === 'remote' ? 'Stoic cloud' : 'This box'}
+            </button>
+          ))}
+        </div>
+      )}
       <form onSubmit={submit} className="glass-panel w-full max-w-xs space-y-3 rounded-[var(--r-sheet)] p-4">
-        <Field2 type="text" placeholder="username" value={user} onChange={(e) => setUser(e.target.value)}
-          disabled={firstTime} autoComplete="username" required />
+        {tab === 'local' ? (
+          <Field2 type="text" placeholder="username" value={user} onChange={(e) => setUser(e.target.value)}
+            disabled={firstTime} autoComplete="username" required />
+        ) : (
+          <Field2 type="email" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email" required />
+        )}
         <Field2 type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)}
           autoComplete={firstTime ? 'new-password' : 'current-password'} required />
-        {firstTime && (
+        {firstTime && tab === 'local' && (
           <Field2 type="password" placeholder="confirm password" value={confirm}
             onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
         )}
-        {error && <p className="text-center text-[12px] text-[var(--danger)]">{error}</p>}
+        {(error || expiredMsg) && <p className="text-center text-[12px] text-[var(--danger)]">{error || expiredMsg}</p>}
         <button type="submit" disabled={busy}
           className="glass-btn w-full py-1.5 text-[12px] font-medium">
-          {busy ? '…' : firstTime ? 'Create account & sign in' : 'Sign in'}
+          {busy ? '…' : firstTime ? 'Create account & sign in' : tab === 'remote' ? 'Sign in to Stoic cloud' : 'Sign in'}
         </button>
       </form>
       {!firstTime && onForgot && (
@@ -99,6 +123,7 @@ function Shell() {
   const [openEvent, setOpenEvent] = useState<string | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const { config } = useConfig()
+  const { siteEpoch } = useSession()
 
   useEffect(() => {
     const h = () => setTab(tabFromHash())
@@ -153,6 +178,7 @@ function Shell() {
   return (
     <>
       <AppShell tab={tab} setTab={go} onSearch={() => setPaletteOpen(true)}>
+        <div key={siteEpoch} className="h-full min-h-0">
         {tab === 'live' && (
           <>
             <LiveGrid onOpen={setOpenCam} />
@@ -170,6 +196,7 @@ function Shell() {
         {tab === 'archive' && <Archive />}
         {tab === 'settings' && <Settings />}
         {tab === 'access' && <Access />}
+        </div>
       </AppShell>
       <CommandPalette commands={commands} open={paletteOpen} onOpenChange={setPaletteOpen} />
     </>
@@ -177,7 +204,7 @@ function Shell() {
 }
 
 function Gate() {
-  const { authed, loading, firstTimeSetup } = useFrigateAuth()
+  const { authed, loading, firstTimeSetup, mode, sites, logout, refreshSites } = useSession()
   if (loading) return <div className="grid min-h-dvh place-items-center bg-[var(--bg)]"><Spinner /></div>
   const [authScreen, setAuthScreen] = useState<'login' | 'forgot' | 'reset'>(() =>
     window.location.hash.startsWith('#reset') ? 'reset' : window.location.hash === '#forgot' ? 'forgot' : 'login')
@@ -187,13 +214,25 @@ function Gate() {
     return <ResetPassword token={tok} onDone={() => { setAuthScreen('login'); window.location.hash = '#login' }} />
   }
   if (!authed) return <Login firstTime={firstTimeSetup} onForgot={() => { setAuthScreen('forgot'); window.location.hash = '#forgot' }} />
+  if (mode === 'remote' && sites.length === 0) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--bg)] p-6 text-center">
+        <p className="text-lg font-semibold">No sites for this account</p>
+        <p className="ink-faint max-w-xs text-[12px]">Your account has no camera sites (or access was revoked). Ask the site owner to invite you, then refresh.</p>
+        <div className="flex gap-2">
+          <button onClick={() => void refreshSites()} className="glass-btn px-3.5 py-1.5 text-[12px] font-medium">Refresh</button>
+          <button onClick={() => void logout()} className="glass-btn-secondary px-3.5 py-1.5 text-[12px]">Sign out</button>
+        </div>
+      </div>
+    )
+  }
   return <Shell />
 }
 
 export default function App() {
   return (
-    <AuthProvider>
+    <SessionProvider>
       <Gate />
-    </AuthProvider>
+    </SessionProvider>
   )
 }

@@ -1,6 +1,6 @@
 /** App shell: glass sidebar (desktop), bottom tab bar (mobile), header. */
 import { useEffect, type ReactNode } from 'react'
-import { useFrigateAuth } from '../../lib/auth'
+import { useFrigateAuth } from '../../lib/session'
 import { useWsStatus } from '../../lib/ws'
 import { ThemeToggle } from '../ThemeToggle'
 
@@ -44,7 +44,7 @@ export function AppShell({ tab, setTab, onSearch, children }: {
   onSearch?: () => void
   children: ReactNode
 }) {
-  const { user, logout } = useFrigateAuth()
+  const { user, logout, mode, sites, siteId, setSite, currentSite } = useFrigateAuth()
   const wsStatus = useWsStatus()
 
   // keyboard shortcuts 1-7 for tabs
@@ -72,6 +72,23 @@ export function AppShell({ tab, setTab, onSearch, children }: {
         </button>
         <span title={`websocket: ${wsStatus}`}
           className={`hidden h-2 w-2 rounded-full sm:block ${wsStatus === 'open' ? 'bg-[var(--success)]' : wsStatus === 'connecting' ? 'bg-amber-400 animate-pulse' : 'bg-[var(--danger)]'}`} />
+        {/* Site switcher — remote mode only, and only with >1 site (S3 §4). */}
+        {mode === 'remote' && sites.length > 1 && (
+          <label className="flex items-center gap-1.5" title="Switch site">
+            <span className="ink-faint hidden text-[10px] uppercase md:block">Site</span>
+            <select value={siteId} onChange={(e) => setSite(e.target.value)} aria-label="Switch site"
+              className="glass-field max-w-44 rounded-[var(--r-control)] px-2 py-1 text-[12px]">
+              {sites.map((s) => (
+                <option key={s.site_id} value={s.site_id}>{s.name} ({s.role})</option>
+              ))}
+            </select>
+            {currentSite && (
+              <span className={`glass-chip px-1.5 py-0.5 text-[10px] ${currentSite.role === 'viewer' ? 'opacity-70' : ''}`}>
+                {currentSite.role}
+              </span>
+            )}
+          </label>
+        )}
         <ThemeToggle />
         <span className="text-xs ink-muted hidden sm:block">{user}</span>
         <button onClick={logout} className="glass-btn-secondary px-2.5 py-1 text-xs">Sign out</button>

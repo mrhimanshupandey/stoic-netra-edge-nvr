@@ -3,8 +3,11 @@ import { useEffect, useState } from 'react'
 import { frigate, type FrigateEvent } from '../lib/frigate'
 import { Modal } from '../components/Glass'
 import { DownloadIcon } from '../components/icons'
+import { boxUrl } from '../lib/transport'
+import { useFrigateAuth } from '../lib/session'
 
 export default function EventDetail({ id, onClose }: { id: string; onClose: () => void }) {
+  const { canWrite } = useFrigateAuth() // cosmetic: server enforces perms
   const [ev, setEv] = useState<FrigateEvent | null>(null)
   const [status, setStatus] = useState<'loading' | 'idle' | 'error'>('loading')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -45,12 +48,12 @@ export default function EventDetail({ id, onClose }: { id: string; onClose: () =
           {ev ? `${ev.camera.replace(/_/g, ' ')} · ${ev.label}` : 'Event'}
         </h3>
         <div className="flex-1" />
-        <a href={`api/events/${id}/clip.mp4`} download={`${ev?.camera}-${id}.mp4`}
+        <a href={boxUrl(`api/events/${id}/clip.mp4`)} download={`${ev?.camera}-${id}.mp4`}
           className="glass-btn-secondary flex items-center px-2.5 py-1 text-xs" title="download clip"><DownloadIcon /></a>
-        <button onClick={() => { if (!confirmDel) { setConfirmDel(true); window.setTimeout(() => setConfirmDel(false), 3000) } else void del() }}
+        {canWrite && <button onClick={() => { if (!confirmDel) { setConfirmDel(true); window.setTimeout(() => setConfirmDel(false), 3000) } else void del() }}
           className={`px-2.5 py-1 text-xs ${confirmDel ? 'bg-[var(--danger)] text-white' : 'glass-btn-secondary'}`}>
           {confirmDel ? 'sure?' : 'delete'}
-        </button>
+        </button>}
         <button onClick={onClose} className="glass-btn-secondary px-2.5 py-1 text-xs">✕</button>
       </div>
 
@@ -60,8 +63,8 @@ export default function EventDetail({ id, onClose }: { id: string; onClose: () =
       {ev && (
         <>
           {ev.has_clip
-            ? <video controls autoPlay src={`api/events/${id}/clip.mp4`} className="aspect-video w-full rounded-[var(--r-control)] bg-black" />
-            : <img src={`api/events/${id}/snapshot.jpg`} alt="snapshot" className="aspect-video w-full object-cover" />}
+            ? <video controls autoPlay src={boxUrl(`api/events/${id}/clip.mp4`)} className="aspect-video w-full rounded-[var(--r-control)] bg-black" />
+            : <img src={boxUrl(`api/events/${id}/snapshot.jpg`)} alt="snapshot" className="aspect-video w-full object-cover" />}
 
           <div className="mt-3 grid grid-cols-2 gap-2.5">
             <Fact k="Label" v={`${ev.label} · ${pct(ev.top_score)}`} />

@@ -2,41 +2,43 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { frigate } from '../lib/frigate'
 import { useConfig } from '../hooks/useConfig'
-import { Chip, Spinner, EmptyState, SecondaryButton, Field, Button } from '../components/Glass'
+import { Chip, Spinner, EmptyState, SecondaryButton, Button } from '../components/Glass'
 import { CircleSpinner } from '../components/icons'
-import { getVpsConfig, saveVpsConfig, fetchArchive, fetchEnc, type ArchiveItem } from '../lib/vpsIndex'
+import { fetchArchive, fetchArchiveAll, fetchEnc, type ArchiveItem } from '../lib/vpsIndex'
+import { useSession } from '../lib/session'
+import { indexUrl } from '../lib/transport'
 import { decryptBundleToClip, bytesToObjectUrl } from '../lib/crypto'
 
 // ---------- Cloud vault section ----------
 
-interface VaultCfg { base: string; email: string; password: string }
-
 function CloudVault() {
-  const [cfg, setCfg] = useState<VaultCfg | null>(() => getVpsConfig())
-  const [form, setForm] = useState<VaultCfg>({ base: 'https://app.stoicdnc.in/index', email: '', password: '' })
-  const [editing, setEditing] = useState(false)
+  // S3: cloud vault runs on the shared remote session token — no separate
+  // VPS credentials (and the password is never stored; see vpsIndex.ts).
+  const { mode, sites, siteId } = useSession()
+  const [filter, setFilter] = useState<string>(siteId) // 'all' or a site_id
   const [items, setItems] = useState<ArchiveItem[] | null>(null)
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [playUrl, setPlayUrl] = useState<{ url: string; name: string } | null>(null)
   const urlRef = useRef<string | null>(null)
+  const siteName = (id?: string) => sites.find((s) => s.site_id === id)?.name ?? id ?? ''
 
   const refresh = useCallback(async () => {
-    if (!getVpsConfig()) return
     setLoading(true); setErr('')
-    try { setItems(await fetchArchive()) }
-    catch (e) { setErr(e instanceof Error ? e.message : 'fetch failed') }
+    try {
+      setItems(filter === 'all' ? await fetchArchiveAll(sites.map((s) => s.site_id)) : await fetchArchive(filter))
+    } catch (e) { setErr(e instanceof Error ? e.message : 'fetch failed') }
     finally { setLoading(false) }
-  }, [])
+  }, [filter, sites])
 
-  useEffect(() => { if (cfg && !editing) void refresh() }, [cfg, editing, refresh])
+  useEffect(() => { void refresh() }, [refresh])
 
   async function open(item: ArchiveItem) {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current)
     setBusyId(item.review_id); setErr('')
     try {
-      const enc = await fetchEnc(item.s3_object)
+      const enc = await fetchEnc(item.s3_object, item.site_id || (filter !== 'all' ? filter : siteId))
       const pem = localStorage.getItem('netra.clientPrivateKey')
       if (!pem) throw new Error('No client private key saved — add it below.')
       const { bytes } = await decryptBundleToClip(enc, pem)
@@ -48,42 +50,31 @@ function CloudVault() {
     } finally { setBusyId(null) }
   }
 
-  if (!cfg || editing) {
+  if (mode !== 'remote') {
     return (
       <div className="glass-panel rounded-[var(--r-sheet)] p-3">
-        <p className="mb-2 text-[12px] font-semibold uppercase tracking-wide ink-muted">Cloud vault (E2EE)</p>
-        <p className="ink-faint mb-2 text-[11px]">
-          Connect to your VPS archive. Clips are end-to-end encrypted — decryption happens
-          on this device only.
+        <p className="mb-1 text-[12px] font-semibold uppercase tracking-wide ink-muted">Cloud vault (E2EE)</p>
+        <p className="ink-faint text-[11px]">
+          You're signed in to this box only. Sign out and use "Stoic cloud" to browse the
+          encrypted cloud archive for your sites.
         </p>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-0.5 flex-1 min-w-40">
-            <span className="ink-faint text-[10px] uppercase">Index URL</span>
-            <Field value={form.base} onChange={(e) => setForm({ ...form, base: e.target.value })}
-              placeholder="https://45.79.122.235:8010" />
-          </label>
-          <label className="flex flex-col gap-0.5 flex-1 min-w-32">
-            <span className="ink-faint text-[10px] uppercase">Email</span>
-            <Field value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="ops@…" />
-          </label>
-          <label className="flex flex-col gap-0.5 flex-1 min-w-32">
-            <span className="ink-faint text-[10px] uppercase">Password</span>
-            <Field type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-          </label>
-          <Button onClick={() => { saveVpsConfig(form); setCfg(form); setEditing(false) }}>Save</Button>
-          {cfg && <SecondaryButton onClick={() => setEditing(false)}>Cancel</SecondaryButton>}
-        </div>
       </div>
     )
   }
 
   return (
     <div className="glass-panel rounded-[var(--r-sheet)] p-3">
-      <div className="mb-2 flex items-center gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
         <p className="text-[12px] font-semibold uppercase tracking-wide ink-muted">Cloud vault (E2EE)</p>
+        {sites.length > 1 && (
+          <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter by site"
+            className="glass-field rounded-[var(--r-control)] px-2 py-1 text-[11px]">
+            <option value="all">All my sites</option>
+            {sites.map((s) => <option key={s.site_id} value={s.site_id}>{s.name}</option>)}
+          </select>
+        )}
         <div className="flex-1" />
         <Chip onClick={() => void refresh()}>{loading ? '…' : '↻'}</Chip>
-        <Chip onClick={() => setEditing(true)}>settings</Chip>
       </div>
 
       {/* client private key */}
@@ -112,16 +103,21 @@ function CloudVault() {
           )}
           <ul className="divide-y divide-black/5 dark:divide-white/10">
             {items.map((it) => (
-              <li key={it.review_id} className="flex items-center gap-3 py-2">
+              <li key={`${it.site_id ?? ''}:${it.review_id}`} className="flex items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[12.5px] font-medium capitalize">{it.cam.replace(/_/g, ' ')}</div>
-                  <div className="ink-faint truncate text-[11px]">{it.start_ts.replace('T', ' ').slice(0, 16)} UTC</div>
+                  <div className="ink-faint flex items-center gap-1.5 text-[11px]">
+                    <span>{it.start_ts.replace('T', ' ').slice(0, 16)} UTC</span>
+                    {(filter === 'all' || sites.length > 1) && it.site_id && (
+                      <span className="glass-chip px-1.5 py-0.5 text-[9px]">{siteName(it.site_id)}</span>
+                    )}
+                  </div>
                 </div>
                 <button onClick={() => void open(it)} disabled={busyId === it.review_id}
                   className="glass-btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs">
                   {busyId === it.review_id ? <CircleSpinner size={13} /> : '▶'} decrypt & play
                 </button>
-                <a href={`/index/s3/${it.s3_object}`} download={`${it.cam}-${it.review_id}.enc`}
+                <a href={`${indexUrl(`/s3/${it.s3_object}`)}${it.site_id ? `?site_id=${encodeURIComponent(it.site_id)}` : ''}`} download={`${it.cam}-${it.review_id}.enc`}
                   className="glass-btn-secondary px-2.5 py-1 text-xs" title="download encrypted (.enc)">.enc</a>
               </li>
             ))}
@@ -171,6 +167,7 @@ function LocalExports({ cams, tab, setTab }: {
   tab: 'cloud' | 'local'
   setTab: (t: 'cloud' | 'local') => void
 }) {
+  const { canWrite } = useSession() // cosmetic hide for viewers; server is truth
   const [cam, setCam] = useState(cams[0] ?? '')
   const [startStr, setStartStr] = useState('')
   const [endStr, setEndStr] = useState('')
@@ -230,10 +227,10 @@ function LocalExports({ cams, tab, setTab }: {
               <span className="ink-faint text-[10px] uppercase">End</span>
               <input type="datetime-local" value={endStr} max={maxLocal} onChange={(e) => setEndStr(e.target.value)} className="glass-field px-2 py-1.5 text-[12px]" />
             </label>
-            <button onClick={() => void create()} disabled={busy || !startStr || !endStr}
+            {canWrite && <button onClick={() => void create()} disabled={busy || !startStr || !endStr}
               className="glass-btn px-3.5 py-2 text-[12px] font-medium disabled:opacity-40">
               {busy ? '…' : 'Export'}
-            </button>
+            </button>}
           </div>
           {msg && <p className={`mt-2 text-[12px] ${msg.ok ? 'text-[var(--success)]' : 'text-[var(--danger)]'}`}>{msg.text}</p>}
           <p className="ink-faint mt-2 text-[11px]">

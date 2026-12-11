@@ -4,16 +4,12 @@
  *  /index path (caddy) so it works both local and remote. */
 import { useState } from 'react'
 import { Field } from '../components/Glass'
+import { defaultIndexBase } from '../lib/transport'
 
 function vpsBase(): string {
-  try {
-    const raw = localStorage.getItem('netra.vps')
-    if (raw) {
-      const cfg = JSON.parse(raw) as { base?: string }
-      if (cfg.base) return cfg.base.replace(/\/$/, '')
-    }
-  } catch { /* ignore */ }
-  return '/index'
+  // Session index base (or env default '/index'); legacy netra.vps config
+  // (with stored password) is migrated+purged by transport, never read here.
+  return defaultIndexBase()
 }
 
 export function ForgotPassword({ onBack }: { onBack: () => void }) {

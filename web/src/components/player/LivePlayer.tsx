@@ -2,8 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { StatusBadge } from '../Glass'
 import { useCamHealth } from '../../hooks/useCamHealth'
-
-const base = (): string => (window as unknown as { baseUrl?: string }).baseUrl ?? '/'
+import { boxUrl, wsUrl } from '../../lib/transport'
 
 /**
  * Resolve the browser-playable go2rtc stream for a camera.
@@ -23,7 +22,7 @@ export function StillImage({ cam }: { cam: string }) {
     const id = setInterval(() => setT(Date.now()), 5000)
     return () => clearInterval(id)
   }, [])
-  return <img src={`${base()}api/${cam}/latest.jpg?t=${t}`} alt={`${cam} live`} className="h-full w-full object-cover" />
+  return <img src={`${boxUrl(`api/${cam}/latest.jpg`)}?t=${t}`} alt={`${cam} live`} className="h-full w-full object-cover" />
 }
 
 /** MSE player fed by go2rtc's /live/mse/api/ws WebSocket. Pauses when tab/tile hidden. */
@@ -112,8 +111,7 @@ export function MsePlayer({ stream }: { stream: string }) {
     video.src = url
 
     const onSourceOpen = () => {
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-      ws = new WebSocket(`${proto}://${location.host}/live/mse/api/ws?src=${stream}`)
+      ws = new WebSocket(wsUrl(`/live/mse/api/ws?src=${encodeURIComponent(stream)}`))
       ws.binaryType = 'arraybuffer'
       // go2rtc >= 1.9 requires a client handshake before it streams;
       // older versions just push the mime type on connect.

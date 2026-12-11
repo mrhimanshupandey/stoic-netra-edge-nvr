@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { frigate, type FrigateEvent } from '../lib/frigate'
 import { useConfig } from '../hooks/useConfig'
 import { Chip, Spinner, EmptyState } from '../components/Glass'
+import { boxUrl } from '../lib/transport'
 
 function fmt(ts: number) {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ts * 1000))
@@ -43,7 +44,7 @@ export default function EventsFeed({ onOpen }: { onOpen: (id: string) => void })
             {items.map((ev) => (
               <li key={ev.id}>
                 <button onClick={() => onOpen(ev.id)} className="flex w-full items-center gap-3 px-1 py-2.5 text-left hover:bg-[var(--hover)]">
-                  <img src={`api/events/${ev.id}/thumbnail.jpg`} alt="" loading="lazy"
+                  <img src={boxUrl(`api/events/${ev.id}/thumbnail.jpg`)} alt="" loading="lazy"
                     onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden' }}
                     className="h-12 w-20 rounded-md object-cover" />
                   <span className="w-24 shrink-0 text-[12px] font-semibold capitalize">{ev.label}</span>

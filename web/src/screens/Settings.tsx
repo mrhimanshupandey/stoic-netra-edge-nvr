@@ -4,6 +4,8 @@ import { frigate } from '../lib/frigate'
 import { useConfig, invalidateConfig } from '../hooks/useConfig'
 import { useFrigateStats } from '../lib/ws'
 import { Toggle, Spinner } from '../components/Glass'
+import { boxUrl } from '../lib/transport'
+import { remoteToken } from '../lib/transport'
 
 interface Stats {
   cameras?: Record<string, { camera_fps?: number; detection_fps?: number; detection_enabled?: boolean; process_fps?: number }>
@@ -30,9 +32,10 @@ function CamEditor({ name, cam }: { name: string; cam: Record<string, unknown> }
   async function apply() {
     setSaving(true); setMsg(null)
     try {
-      const res = await fetch(`api/config/set`, {
+      const tok = remoteToken()
+      const res = await fetch(boxUrl('api/config/set'), {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '1' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '1', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
         body: JSON.stringify({ config_data: { cameras: { [name]: { detect: { enabled: detect }, snapshots: { enabled: snaps }, record: { enabled: record } } } } }),
       })
       if (res.ok) {
@@ -114,7 +117,8 @@ function RestartButton() {
   async function doRestart() {
     setMsg('Restarting…')
     try {
-      await fetch('api/restart', { method: 'POST', headers: { 'X-CSRF-TOKEN': '1' } })
+      const tok = remoteToken()
+      await fetch(boxUrl('api/restart'), { method: 'POST', headers: { 'X-CSRF-TOKEN': '1', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) } })
       setMsg('Restart signal sent.')
     } catch { setMsg('Restart failed.') }
   }

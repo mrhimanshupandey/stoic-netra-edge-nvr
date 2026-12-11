@@ -6,6 +6,7 @@ import { useConfig } from '../hooks/useConfig'
 import { Chip, Spinner, EmptyState } from '../components/Glass'
 import { DownloadIcon } from '../components/icons'
 import { CalendarPopover } from '../components/CalendarPopover'
+import { boxUrl } from '../lib/transport'
 import { MultiView } from '../components/MultiView'
 
 type ViewMode = 'single' | 'multi' | 'wall'
@@ -36,7 +37,7 @@ function HourPlayer({ cam, hourStart, hourEnd, segs }: {
   const [t, setT] = useState(0)          // seconds within the hour window
   const [seeking, setSeeking] = useState(false)
 
-  const src = `vod/${cam}/start/${hourStart}/end/${hourEnd}/master.m3u8`
+  const src = boxUrl(`vod/${cam}/start/${hourStart}/end/${hourEnd}/master.m3u8`)
 
   useEffect(() => {
     const video = ref.current
@@ -274,7 +275,7 @@ export default function Recordings() {
                 <div className="flex-1" />
                 <Chip onClick={() => setSelHour(Math.max(0, (selHour ?? 0) - 1))}>‹ hour</Chip>
                 <Chip onClick={() => setSelHour(Math.min(23, (selHour ?? 0) + 1))}>hour ›</Chip>
-                <a href={`api/${cam}/start/${selHourStart}/end/${(selHourStart + 3600)}/clip.mp4`} download
+                <a href={boxUrl(`api/${cam}/start/${selHourStart}/end/${(selHourStart + 3600)}/clip.mp4`)} download
                   className="glass-btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs" title="download this hour">
                   <DownloadIcon size={12} /> hour
                 </a>

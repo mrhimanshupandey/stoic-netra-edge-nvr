@@ -1,7 +1,11 @@
-/** VPS netra-index API client: JWT auth, archive list, .enc fetch. */
+/**
+ * VPS netra-index archive client (S3): uses the SHARED session token
+ * (lib/session.tsx / transport) — the old {base,email,password} localStorage
+ * config is gone; no password is stored or replayed anywhere. On 401 the
+ * session expires to the login screen (handled by session provider).
+ */
+import { getMode, indexUrlFor, loadPersistedSession } from './transport'
 
-const BASE_KEY = 'netra.vps'
-export interface VpsConfig { base: string; email: string; password: string }
 export interface ArchiveItem {
   review_id: string
   cam: string
@@ -9,62 +13,42 @@ export interface ArchiveItem {
   end_ts: string
   objects?: string
   s3_object: string
+  site_id?: string
   size_bytes?: number
 }
 
-function load(): VpsConfig | null {
-  try {
-    const raw = localStorage.getItem(BASE_KEY)
-    return raw ? (JSON.parse(raw) as VpsConfig) : null
-  } catch { return null }
-}
-export function saveVpsConfig(cfg: VpsConfig) {
-  localStorage.setItem(BASE_KEY, JSON.stringify(cfg))
-}
-export function getVpsConfig(): VpsConfig | null {
-  const cfg = load()
-  return cfg && cfg.base && cfg.email ? cfg : null
+function sessionToken(): string {
+  const m = getMode()
+  if (m.kind === 'remote' && m.token) return m.token
+  return loadPersistedSession()?.token ?? ''
 }
 
-let token: string | null = null
-
-async function login(cfg: VpsConfig): Promise<string> {
-  const res = await fetch(`${cfg.base.replace(/\/$/, '')}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: cfg.email, password: cfg.password }),
-  })
-  if (!res.ok) throw new Error(`VPS login failed (${res.status})`)
-  const d = (await res.json()) as { token: string }
-  token = d.token
-  return d.token
+async function authedFetch(path: string, siteId?: string): Promise<Response> {
+  const m = getMode()
+  const url = indexUrlFor(m, path)
+  const sep = url.includes('?') ? '&' : '?'
+  const scoped = siteId ? `${url}${sep}site_id=${encodeURIComponent(siteId)}` : url
+  return fetch(scoped, { headers: { Authorization: `Bearer ${sessionToken()}` } })
 }
 
-async function authedFetch(cfg: VpsConfig, path: string, init?: RequestInit): Promise<Response> {
-  if (!token) token = await login(cfg)
-  const headers = { ...(init?.headers ?? {}), Authorization: `Bearer ${token}` }
-  let res = await fetch(`${cfg.base.replace(/\/$/, '')}${path}`, { ...init, headers })
-  if (res.status === 401) {
-    token = await login(cfg)
-    res = await fetch(`${cfg.base.replace(/\/$/, '')}${path}`, { ...init, headers: { ...headers, Authorization: `Bearer ${token}` } })
-  }
-  return res
-}
-
-export async function fetchArchive(): Promise<ArchiveItem[]> {
-  const cfg = getVpsConfig()
-  if (!cfg) throw new Error('VPS not configured')
-  const res = await authedFetch(cfg, '/archive')
+/** Archive scoped to one site (index /archive honors ?site_id=). */
+export async function fetchArchive(siteId?: string): Promise<ArchiveItem[]> {
+  const res = await authedFetch('/archive', siteId)
   if (!res.ok) throw new Error(`archive fetch failed (${res.status})`)
   const d = (await res.json()) as { count: number; items: ArchiveItem[] }
   return d.items ?? []
 }
 
-/** Fetch the .enc bundle bytes for an archive item. */
-export async function fetchEnc(s3Object: string): Promise<Uint8Array> {
-  const cfg = getVpsConfig()
-  if (!cfg) throw new Error('VPS not configured')
-  const res = await authedFetch(cfg, `/s3/${s3Object}`)
+/** "All my sites": index without site_id scopes to the JWT's first site only,
+ *  so fan out per site and merge (each item carries its site_id for badging). */
+export async function fetchArchiveAll(siteIds: string[]): Promise<ArchiveItem[]> {
+  const per = await Promise.all(siteIds.map((id) => fetchArchive(id).catch(() => [] as ArchiveItem[])))
+  return per.flat()
+}
+
+/** Fetch the .enc bundle bytes for an archive item, scoped to its site. */
+export async function fetchEnc(s3Object: string, siteId?: string): Promise<Uint8Array> {
+  const res = await authedFetch(`/s3/${s3Object}`, siteId)
   if (!res.ok) throw new Error(`fetch failed (${res.status})`)
   return new Uint8Array(await res.arrayBuffer())
 }
